@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+dist/
+src/pages.generated.js
+tests/screens/
+.dev.vars
+.env
+.env.*
+.DS_Store

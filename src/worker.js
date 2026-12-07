@@ -1,0 +1,49 @@
+// recipe-cards Worker。URL は https://recipe-cards.alook-gws.workers.dev/<slug>（Todoist のコメントから参照される）。
+// slug を変えると Todoist のリンクが切れるので、既存の slug は消さない・変えない。
+
+import { INDEX, PAGES, SCRIPT_HASHES } from "./pages.generated.js";
+
+// 外部リソースを一切読ませない（スタイルはインライン、スクリプトはハッシュで許可したものだけ）。
+const CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  `script-src ${SCRIPT_HASHES.join(" ") || "'none'"}`,
+  "img-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const HTML_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "content-security-policy": CSP,
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cache-control": "public, max-age=300",
+};
+
+/** パスから返す HTML を決める（無ければ null）。 */
+export function resolve(pathname) {
+  const key = pathname.replace(/^\/+/, "");
+  if (key === "") return INDEX;
+  return Object.prototype.hasOwnProperty.call(PAGES, key) ? PAGES[key] : null;
+}
+
+export default {
+  async fetch(request) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+    }
+    const url = new URL(request.url);
+    // 末尾のスラッシュ付き（/pork-roast/）は正規の URL へ寄せる
+    if (url.pathname.length > 1 && url.pathname.endsWith("/")) {
+      const target = url.pathname.replace(/\/+$/, "");
+      if (resolve(target) !== null) return Response.redirect(`${url.origin}${target}`, 301);
+    }
+    const html = resolve(url.pathname);
+    if (html === null) {
+      return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+    return new Response(request.method === "HEAD" ? null : html, { headers: HTML_HEADERS });
+  },
+};

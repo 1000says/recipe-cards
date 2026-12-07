@@ -1,0 +1,9 @@
+# Cloudflare Workers の設定。Worker 名は変えない（URL と Todoist のリンクがこの名前に依存する）。
+name = "recipe-cards"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "node scripts/build.mjs"

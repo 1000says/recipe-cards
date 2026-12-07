@@ -1,0 +1,17 @@
+{
+  "name": "recipe-cards",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Todoist から開くスワイプ式レシピカード（Cloudflare Worker）",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/build.mjs --preview",
+    "test": "node --test tests/unit.test.mjs",
+    "test:browser": "node scripts/build.mjs --preview && node tests/browser.mjs",
+    "deploy": "npx wrangler@4 deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

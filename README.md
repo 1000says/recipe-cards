@@ -1,0 +1,137 @@
+# recipe-cards
+
+Todoist のタスクから開く、スワイプ式のレシピカードです。Cloudflare Workers で配信します。
+
+- 本番: https://recipe-cards.alook-gws.workers.dev/
+- 本番の正本はこのリポジトリです。献立チャットの応急版（2026-12-07）は、このリポジトリからのデプロイで置き換えます。
+- Cooking-RAG プロジェクトの配下にある独立したリポジトリです（親リポジトリの `.gitignore` で除外しています）。
+
+## URL は変えない
+
+Todoist「Meals/Foods」のタスクのコメントに、カードの URL を貼っています。
+Worker 名と slug を変えると、そのリンクが切れます。
+
+| URL | 内容 |
+|---|---|
+| `/` | 一覧 |
+| `/pork-roast` | 豚ロースのロースト（塩だけ） |
+| `/jerusalem-artichoke` | 焼き菊芋と長ねぎのマリネ風 |
+| `/komatsuna-peas-salad` | 小松菜とグリーンピース、トレビスのサラダ |
+
+- Worker 名は `recipe-cards` のままにします（`wrangler.toml`）。
+- 公開済みの slug は消さず、名前も変えません。
+- 末尾にスラッシュが付いた URL（`/pork-roast/`）は、付かない URL へ転送します。
+
+## カードの仕様
+
+- 1 手順を 1 画面にして、横スワイプで進みます（scroll-snap）。
+- 画面の順は、表紙・材料・下処理・作り方（手順の数だけ）・仕上げです。
+- 表紙の −／＋ で人数を 1〜8 人分に変えると、材料のグラム数が連動します。
+- 分量はグラムだけで書きます（体積の表記は使いません）。
+- 端末の設定に合わせて、ダークとライトを切り替えます。
+- 外部のフォント・画像・スクリプトは読み込みません。CSP で禁止しています。
+
+## カードを追加する手順
+
+レシピのデータ（`recipes/*.json`）とテンプレート（`src/render.js`）を分けています。
+JSON を 1 つ足すだけで、カードと一覧の項目が増えます。
+
+1. `recipes/<slug>.json` を作ります。ファイル名と `slug` は同じにします。
+2. 検査とブラウザでの確認を通します。
+
+   ```bash
+   npm test              # 単体テスト（データの検証・文面・ルーティング）
+   npm run test:browser  # 手元の Chrome で全カードを操作して確認
+   npm run preview       # dist/<slug>.html を書き出す（ブラウザで直接開ける）
+   ```
+
+3. コミットして、デプロイします（下の「デプロイ」）。
+4. `https://recipe-cards.alook-gws.workers.dev/<slug>` を開いて表示を確かめます。
+5. Todoist の該当タスクのコメントに、その URL を貼ります。
+
+### データの形
+
+```json
+{
+  "slug": "pork-roast",
+  "title": "豚ロースのロースト（塩だけ）",
+  "kicker": "メイン ・ イタリアンの献立",
+  "lead": "表紙の説明文",
+  "badges": ["塩のみ", "芯温管理"],
+  "servings": 2,
+  "ingredients": [{ "name": "豚ロース塊", "amount": 500, "unit": "g" }],
+  "prep": ["下処理 1", "下処理 2"],
+  "steps": ["手順 1", "手順 2"],
+  "point": "仕上げのポイント",
+  "source": "出典（「出典: 」は自動で付きます）"
+}
+```
+
+- `slug` は英小文字・数字・ハイフンだけです。
+- `servings` は材料の分量の基準になる人数です（1〜8）。
+- `unit` は `g` だけを受け付けます。
+- 一覧の並び順を決めたいときは、任意で `"order": 1` のように数を書きます。無ければファイル名の順です。
+- ビルドが検証し、1 件でも不正があればデプロイが止まります。
+
+### 文面の正
+
+レシピ本文の正は、Cooking-RAG の MCP に登録したレシピです。カードの文面は、それと食い違わないようにします。
+移管時の 3 件は、応急版の文面と一字一句同じです（`tests/legacy/` と突き合わせるテストがあります）。
+文面を直すときは、そのテストの元ファイル（`tests/legacy/<slug>.html`）も直すか、テストの対象から外します。
+
+## デプロイ
+
+Mac から wrangler で行います（Cloudflare Workers。Pages は使いません）。
+
+```bash
+cd ~/dev/Cooking-RAG/recipe-cards
+npm test && npm run test:browser
+npx wrangler@4 whoami   # alook-gws@1000says.com のアカウントか確かめる
+npx wrangler@4 deploy   # [build] で scripts/build.mjs が走り、recipes/ から作り直す
+```
+
+- 認証は wrangler の OAuth（`~/Library/Preferences/.wrangler/config/`）です。API トークンはリポジトリに置きません。
+- `src/pages.generated.js` と `dist/` は生成物です。コミットしません。
+
+### 戻し方
+
+デプロイの前に、いま本番で動いている版の ID を控えます。
+
+```bash
+npx wrangler@4 deployments list   # 一番上が現在の版。Version ID を控える
+```
+
+表示がおかしいときは、控えた版へ戻します。戻した後に 4 つの URL を開いて確かめます。
+
+```bash
+npx wrangler@4 rollback <控えた Version ID>
+```
+
+- 本番の正はこのリポジトリです。献立チャット（Muse）の側からは、もう `recipe-cards` へデプロイしません。
+
+## ファイル構成
+
+| パス | 役割 |
+|---|---|
+| `recipes/*.json` | レシピのデータ（1 件 1 ファイル） |
+| `src/render.js` | カードと一覧の HTML を作るテンプレート・データの検証 |
+| `src/worker.js` | Worker 本体（ルーティング・CSP などのヘッダ） |
+| `scripts/build.mjs` | データを検証し、`src/pages.generated.js` を作る |
+| `tests/unit.test.mjs` | 単体テスト |
+| `tests/browser.mjs` | 実画面テスト（Chrome をパイプで操作。ネットワークに出ない） |
+| `tests/mutate.mjs` | 変異検証（テストが欠陥を捕まえるかの確認） |
+| `tests/legacy/` | 移管元（応急版）のカード HTML |
+
+## 実画面テストの中身
+
+`tests/browser.mjs` は、本番と同じ URL への要求を横取りし、`src/worker.js` の応答を返します。
+CSP などのヘッダも本番と同じ条件で確かめます。ライトとダークの両方で次を見ます。
+
+- 一覧の 3 件のリンクと、そこからカードへの移動
+- 画面数とドットの数、1 画面が画面幅と同じこと、scroll-snap
+- タッチのスワイプで次の画面に吸着すること、前へ／次へのボタン
+- 人数を 1・4・8 人分にしたときのグラム数、下限と上限
+- 幅 320px で横にはみ出さないこと
+- コンソールのエラーと CSP 違反が無いこと
+
+Chrome はサンドボックスの外で動かす必要があります（Claude Code のサンドボックス内では起動できません）。
