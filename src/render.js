@@ -205,7 +205,7 @@ a:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .m{color:var(--sub);font-size:13px}
 .go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}
 </style></head><body><main>
-<h1>レシピカード</h1><p>開くと 1 手順ずつスワイプで読めます。</p>
+<h1>レシピカード</h1>
 <ul>${items}</ul>
 </main></body></html>`;
 }
