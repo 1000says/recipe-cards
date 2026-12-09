@@ -107,7 +107,8 @@ npx wrangler@4 deployments list   # 一番上が現在の版。Version ID を控
 npx wrangler@4 rollback <控えた Version ID>
 ```
 
-- 本番の正はこのリポジトリです。献立チャット（Muse）の側からは、もう `recipe-cards` へデプロイしません。
+- 本番の正はこのリポジトリです。作成・登録・デプロイは、原則として Claude Code が行います。
+- ただし Claude Code が利用枠の上限に達しているときは、レシピカードの作成・登録・デプロイだけを献立チャット（Muse）が代わりに行います（2026-12-09 本人の指示）。
 
 ## ファイル構成
 
