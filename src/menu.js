@@ -279,6 +279,7 @@ html.lock .dock{display:none}
 @media (max-width:359.98px){.tabs .ico{display:none}.tabs button{font-size:.9rem}.dock .dc{display:none}}
 @media (min-width:600px), (max-height:500px) and (min-width:480px){.appbar{display:flex;align-items:center;min-height:56px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}.appbar .bar{display:contents}.appbar .ttl{flex:1;min-width:0;order:1}.segs{order:2;flex:0 1 440px;padding:4px 8px}.tabs{margin:0}}
 @media (min-width:600px) and (max-width:759.98px), (max-height:500px) and (min-width:480px) and (max-width:759.98px){.appbar .ttl{display:none}.segs{flex:1 1 auto}}
+@media (max-height:500px) and (min-width:480px){.segs{padding-top:2px;padding-bottom:2px}}
 @media (max-height:500px){.dock{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom))}.dock .btn{min-height:48px}}
 @media (min-width:1000px){.segs{display:none}.wrap{max-width:1160px;padding-left:24px;padding-right:24px}.cols{display:grid;grid-template-columns:340px minmax(0,1fr);gap:32px;align-items:start}#panel-ings{display:block!important;grid-column:1;grid-row:1}#panel-steps{grid-column:2;grid-row:1}#panel-ings h2.sec{margin-top:18px}}
 [hidden]{display:none!important}

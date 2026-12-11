@@ -565,10 +565,13 @@ test("当たりと横向きのバーの高さ（実画面テストの失敗 2026
     assert.match(rule, /min-height:(4[4-9]|[5-9]\d)px/, "パンくずのリンクは高さ 44px 以上");
   }
   // 横向き（高さ 500px 以下）の 1 段のバーは 64px 以下。高さ＝段の上下の余白＋タブの枠と余白＋タブのボタン＋バーの下線
-  const px = (re) => Number(html.match(re)?.[1]);
-  const segsPad = px(/\(max-height:500px\) and \(min-width:480px\)\{[^@]*?\.segs\{[^}]*padding:(\d+)px \d+px/);
-  const tabsPad = px(/\.tabs\{[^}]*padding:(\d+)px/);
-  const tabH = px(/\.tabs button\{[^}]*min-height:(\d+)px/);
+  // 後から読む規則（src/look.js の LOOK_CSS）が上書きするので、最初の一致ではなく効く値を取る。
+  // 段の余白＝横向きの規則の中で最後のもの、タブの枠の余白とボタンの高さ＝全規則の最大（安全側）。
+  // 以前は最初の一致（ボタン 44px）を読み、LOOK_CSS の 48px を見落として 65px の帯を通していた（§14 #23）
+  const all = (re) => [...html.matchAll(re)].map((m) => Number(m[1]));
+  const segsPad = all(/\(max-height:500px\) and \(min-width:480px\)\{[^@]*?\.segs\{[^}]*?padding(?:-top)?:(\d+)px/g).at(-1);
+  const tabsPad = Math.max(...all(/\.tabs\{[^}]*padding:(\d+)px/g));
+  const tabH = Math.max(...all(/\.tabs button\{[^}]*min-height:(\d+)px/g));
   const barH = 2 * segsPad + 2 * tabsPad + 2 + tabH + 1;
   assert.ok(Number.isFinite(barH), "横向きのバーの寸法を CSS から読めない");
   assert.ok(barH <= 64, `横向きのバーの高さ ${barH}px（64px 以下）`);
