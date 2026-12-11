@@ -344,3 +344,12 @@ test("標準: ランドマーク・見出し・スクリプトなしでも読め
   }
   assert.match(INDEX, /outline:3px solid var\(--focus\)/);
 });
+
+test("標準: 狭い画面でサイドバーを開いている間はドックを隠す（「最初から」を覆わない）", () => {
+  const html = PAGES[MENU];
+  const narrow = html.match(/@media \(max-width:899\.98px\)\{([^@]*?)\}\s*@media/);
+  assert.ok(narrow, "狭い画面のメディアクエリが無い");
+  assert.match(narrow[1], /body:has\(#side\.open\) \.dock\{display:none\}/);
+  // 広い画面ではドックを隠さない（規則は狭い画面の中だけ）
+  assert.equal(html.split("body:has(#side.open) .dock").length, 2);
+});

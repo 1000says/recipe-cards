@@ -289,7 +289,7 @@ summary.sub{margin-top:8px;font-size:.9rem}
 #go-next{background:var(--accent-ink);border-color:var(--accent-ink);color:var(--card)}
 #wake[aria-pressed="true"]{background:var(--next)}
 @media (max-width:400px){.tabs .ico,#tab-ings .n{display:none}.tabs button{font-size:.9rem}}
-@media (max-width:899.98px){#side:not(.open)>:not(#soon){display:none}#side:not(.open):not(:has(#soon)){display:none}#side.open{margin-bottom:12px}}
+@media (max-width:899.98px){#side:not(.open)>:not(#soon){display:none}#side:not(.open):not(:has(#soon)){display:none}#side.open{margin-bottom:12px}body:has(#side.open) .dock{display:none}}
 @media (min-width:900px){.wrap{padding-left:24px;padding-right:24px}.layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:28px;align-items:start}#side{position:sticky;top:10px;max-height:calc(100dvh - 20px);overflow:auto;padding:6px;margin:-6px}.bar{margin:0;padding:12px 0}#open-side,.side-top .btn{display:none}main{max-width:740px}.dock{padding-right:24px}}
 [hidden]{display:none!important}`;
 

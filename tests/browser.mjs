@@ -176,6 +176,10 @@ const OVERFLOW_DETAIL = `'scale='+visualViewport.scale+' sw='+document.documentE
 // 見えている操作部品の当たり（チェックは label の大きさ）。インラインのリンクは対象外（献立ページには無い）
 const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44})`;
 const TARGETS_OK = `${TARGETS}.length===0`;
+// 開いたサイドバーの操作のどれも、表示中のドックと重ならない（ドックが隠れていれば重ならない）
+const SIDE_HITS = `(()=>{const d=document.querySelector('.dock'),dr=d.getBoundingClientRect();if(getComputedStyle(d).display==='none'||dr.height===0)return [];return [...document.querySelectorAll('#side button,#side a,#side input')].filter(e=>{const r=e.getBoundingClientRect();return r.height>0&&r.bottom>dr.top&&r.top<dr.bottom})})()`;
+const SIDE_UNCOVERED = `${SIDE_HITS}.length===0`;
+const SIDE_UNCOVERED_DETAIL = `${SIDE_HITS}.map(e=>e.id||e.tagName).join(' ')`;
 const TARGETS_DETAIL = `${TARGETS}.slice(0,5).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).join(' ')`;
 const curIdx = `Math.round(deck.scrollLeft/deck.clientWidth)`;
 const onDot = `[...document.querySelectorAll('.dot')].findIndex(d=>d.classList.contains('on'))`;
@@ -335,6 +339,9 @@ async function run() {
       await sleep(150);
       check(`${tag} 「概要」でサイドバーが開き、見出しへフォーカス`, await ev(p,
         `document.getElementById('open-side').getAttribute('aria-expanded')==='true'&&document.getElementById('dec').getBoundingClientRect().height>0&&document.activeElement.id==='side-h'`));
+      check(`${tag} 開いたサイドバーの操作はドックに覆われない（ドックを隠す）`, await ev(p, SIDE_UNCOVERED), await ev(p, SIDE_UNCOVERED_DETAIL));
+      await ev(p, `document.getElementById('reset').scrollIntoView({block:'end'})`);
+      check(`${tag} 下端まで送っても「最初から」の上に何も重ならない`, await ev(p, `(()=>{const e=document.getElementById('reset'),r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.bottom-4);return h===e||e.contains(h)})()`));
       check(`${tag} 開いたサイドバーの当たりも 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
       await shot(p, `${slug}-${scheme}-3-side-open`);
       // 「最初から」は 2 回押しで消す
@@ -349,6 +356,7 @@ async function run() {
       await click(p, "#inc");
       await click(p, "#close-side");
       await sleep(150);
+      check(`${tag} 閉じるとドックが戻る`, await ev(p, `getComputedStyle(document.querySelector('.dock')).display!=='none'`));
       check(`${tag} 閉じるとサイドバーが畳まれ、「概要」へフォーカスと開く前の位置が戻る`, await ev(p,
         `document.getElementById('open-side').getAttribute('aria-expanded')==='false'&&document.activeElement.id==='open-side'&&Math.abs(scrollY-600)<=2`));
       await ev(p, `document.querySelector('#r1 details').open=true`);
