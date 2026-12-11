@@ -13,7 +13,7 @@ const ONLY = process.argv[2];
 const MUTANTS_ALL = [
   { name: "カード: 作り方を番号つきの一覧にしない", file: "src/render.js", from: '<ol class="steps" role="list">', to: '<div class="steps">', test: "unit" },
   { name: "カード: スクリプトなしで ± を隠さない", file: "src/render.js", from: "<noscript><style>.scale button{display:none}</style></noscript>", to: "", test: "unit" },
-  { name: "カード: パンくずを出さない", file: "src/render.js", from: "${crumbs}", to: "", test: "unit" },
+  { name: "カード: パンくずを出さない", file: "src/render.js", from: '${ui3?.noCrumbs ? "" : crumbs}', to: "", test: "unit" },
   { name: "ナビ: 中のリンクでドロワーを閉じない", file: "src/nav.js", from: "else if(e.target.closest('a'))dw.close()", to: "", test: "unit" },
   { name: "献立: 画面より高い行を完了にできない", file: "src/menu.js", from: "return b.height>B-T&&", to: "return false&&b.height>B-T&&", test: "unit" },
   { name: "ナビ: 戻る操作（bfcache）で閉じない", file: "src/nav.js", from: "addEventListener('pageshow'", to: "addEventListener('pageshow-x'", test: "unit" },
@@ -37,6 +37,16 @@ const MUTANTS_ALL = [
   { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
   { name: "ナビ: パンくずの当たりの幅を外す", file: "src/nav.js", from: "justify-content:center;min-width:44px;min-height:44px", to: "min-height:44px", test: "unit" },
   { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{order:2;flex:0 1 440px;padding:4px 8px}", to: ".segs{order:2;flex:0 1 440px;padding:6px 8px}", test: "unit" },
+  { name: "ui3: プレビューのリンクを本番へ抜けさせる", file: "src/ui3.js", from: "return `href=\"${base}/${rest}\"`;", to: "return m;", test: "unit" },
+  { name: "ui3: ?from の書き換えを本番のまま残す", file: "src/ui3.js", from: ".replaceAll(\"'/'+from\", `'${base}/'+from`)", to: "", test: "unit" },
+  { name: "ui3: noindex を外す", file: "src/ui3.js", from: '<meta name="robots" content="noindex,nofollow"><style>', to: "<style>", test: "unit" },
+  { name: "ui3: 下端の候補でメニューを献立のバーに置かない", file: "src/ui3.js", from: 'parts.dockStart = openBtn("btn quiet dmenu");', to: 'parts.dockStart = "";', test: "unit" },
+  { name: "ui3: 切り替えのアイコンを外す", file: "src/ui3.js", from: '${jIcon("prep")}<span>下処理</span>', to: "下処理", test: "unit" },
+  { name: "ui3: 表示中の文字を外す", file: "src/ui3.js", from: "const NOW = '<span class=\"now\">（表示中）</span>';", to: "const NOW = '';", test: "unit" },
+  { name: "ui3: 献立のチェックの保存キーを本番と共有する", file: "src/ui3.js", from: `.replaceAll("KEY='rc-menu:'+slug", "KEY='rc-ui3-menu:'+slug")`, to: "", test: "unit" },
+  { name: "ui3: 改善の縁を薄くする", file: "src/ui3.js", from: "--edge:#958775", to: "--edge:#b5a898", test: "unit" },
+  { name: "ui3: プレビューのヘッダーに noindex を付けない", file: "src/worker.js", from: ', "x-robots-tag": "noindex, nofollow" }', to: " }", test: "unit" },
+  { name: "ui3: 本番の行き先にプレビューを混ぜる", file: "scripts/build.mjs", from: "const previews = buildUi3({ recipes, menus, nav, bySlug, ctx });", to: "const previews = buildUi3({ recipes, menus, nav, bySlug, ctx }); Object.assign(pages, previews);", test: "unit" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
 ];
 const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;

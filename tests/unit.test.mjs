@@ -505,3 +505,141 @@ test("当たりと横向きのバーの高さ（実画面テストの失敗 2026
   assert.ok(Number.isFinite(barH), "横向きのバーの寸法を CSS から読めない");
   assert.ok(barH <= 64, `横向きのバーの高さ ${barH}px（64px 以下）`);
 });
+
+// ---- UI 作り直し第3弾のプレビュー（/preview/ui3・docs/ui3-proposal.md） -------------------
+// 本番の画面は変えず、別のパスで候補を比べる。ここでは描画しないで確かめられることだけを見る
+// （描画後の文字の大きさ・コントラスト・当たりの実測は scripts/ui-measure.mjs で管制塔が行う）。
+const { PREVIEWS, PREVIEW_SCRIPT_HASHES } = await import("../src/pages.generated.js");
+const { POSITIONS, LOOKS, PLUS_CSS, prefixLinks } = await import("../src/ui3.js");
+
+test("ui3: 位置 5 候補 × 見た目 2 通りの、一覧・献立・全料理のページがある", () => {
+  assert.deepEqual(POSITIONS.map((p) => p.id), ["now", "left", "sheet", "top", "back"]);
+  assert.equal(LOOKS.length, 2);
+  assert.ok(PREVIEWS["preview/ui3"], "候補の一覧が無い");
+  for (const p of POSITIONS) for (const l of LOOKS) {
+    const base = `preview/ui3/${p.id}/${l.id}`;
+    for (const s of ["", ...PUBLISHED.map((x) => `/${x}`), `/${MENU}`]) assert.ok(PREVIEWS[base + s], `${base + s} が無い`);
+  }
+  assert.equal(Object.keys(PREVIEWS).length, 1 + POSITIONS.length * LOOKS.length * (1 + PUBLISHED.length + 1));
+});
+
+test("ui3: 本番のページにプレビューの部品が混ざらない（本番の HTML は変えない）", () => {
+  for (const [name, html] of [...Object.entries(PAGES), ["index", INDEX]]) {
+    assert.doesNotMatch(html, /preview\/ui3|ui3-note|name="robots"|class="drawer (?:left|sheet)"|id="cbar"|class="jump"/, `${name} にプレビューの部品がある`);
+  }
+  for (const k of Object.keys(PAGES)) assert.ok(!k.startsWith("preview/"), `本番のキーに ${k}`);
+});
+
+test("ui3: プレビューの中のリンクはプレビューの中に留まり、行き先が全部ある", () => {
+  for (const [key, html] of Object.entries(PREVIEWS)) {
+    assert.match(html, /<meta name="robots" content="noindex,nofollow">/, `${key} に noindex が無い`);
+    assert.doesNotMatch(html, /https?:\/\//, `${key} が外部を参照する`);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) {
+      if (href.startsWith("#")) continue;
+      assert.ok(href.startsWith("/preview/ui3"), `${key} のリンク ${href} が本番へ抜ける`);
+      const target = href.replace(/[?#].*$/, "").slice(1);
+      assert.ok(PREVIEWS[target], `${key} のリンク ${href} の行き先が無い`);
+    }
+    // 戻る先を ?from で書き換えるスクリプトも、プレビューの中を指す
+    assert.doesNotMatch(html, /'\/'\+from/, `${key} の ?from の書き換えが本番を指す`);
+  }
+  assert.equal(prefixLinks('<a href="/">a</a><a href="/#m">b</a><a href="/x?y=1#z">c</a><a href="/preview/ui3">d</a>', "/preview/ui3/now/cur"), '<a href="/preview/ui3/now/cur">a</a><a href="/preview/ui3/now/cur#m">b</a><a href="/preview/ui3/now/cur/x?y=1#z">c</a><a href="/preview/ui3">d</a>');
+});
+
+test("ui3: 候補ごとにメニューの位置が違う（A 右上・B 左上の文字つき・C 下端のバー・D と E 隠すメニューなし）", () => {
+  const bar = (h) => h.match(/<header class="appbar"><div class="bar">([\s\S]*?)<\/div>/)[1];
+  for (const l of LOOKS) {
+    const pg = (pos, s) => PREVIEWS[`preview/ui3/${pos}/${l.id}/${s}`];
+    for (const s of [MENU, "pork-roast"]) {
+      assert.match(bar(pg("now", s)), /id="nav-open"[^>]*aria-label="メニューを開く">[\s\S]*<\/a>$/, `A ${s}`);
+      assert.match(bar(pg("left", s)), /^<a class="ib back" id="nav-back"[\s\S]*?<\/a><a class="ib menu-l" id="nav-open" href="\/preview\/ui3\/left\/[a-z]+#menus">[\s\S]*<span>メニュー<\/span><\/a><p class="ttl">/, `B ${s} は左端に戻る、その右に文字つきのメニュー`);
+      assert.match(pg("left", s), /<dialog class="drawer left" id="drawer"/, `B ${s} は左から出す`);
+      assert.doesNotMatch(bar(pg("sheet", s)), /nav-open/, `C ${s} の上端にメニューを置かない`);
+      assert.match(pg("sheet", s), /<dialog class="drawer sheet" id="drawer"/, `C ${s} は下から出す`);
+      for (const pos of ["top", "back"]) assert.doesNotMatch(pg(pos, s), /id="nav-open"|<dialog class="drawer/, `${pos} ${s} に隠すメニューがある`);
+      for (const pos of ["now", "left", "sheet", "top", "back"]) assert.match(bar(pg(pos, s)), /^<a class="ib back" id="nav-back"/, `${pos} ${s} の左端に戻るが無い`);
+      for (const pos of ["now", "left", "sheet"]) assert.equal((pg(pos, s).match(/id="nav-open"/g) ?? []).length, 1, `${pos} ${s} のメニューのボタンは 1 つ`);
+    }
+    // C: 献立ページは「完了して次へ」と同じ下端のバーに置く（固定の帯を 2 段にしない）
+    assert.match(pg("sheet", MENU), /<div class="dock" id="dock"><a class="btn quiet dmenu" id="nav-open" href="\/preview\/ui3\/sheet\/[a-z]+#menus">/);
+    assert.match(pg("sheet", "pork-roast"), /<div class="cbar" id="cbar"><a class="cb" id="nav-open" href="\/preview\/ui3\/sheet\/[a-z]+#menus">[\s\S]*?<span>メニュー<\/span><\/a><a class="cb solid" href="#h-steps"><svg[\s\S]*?<span>作り方へ<\/span><\/a>/);
+    assert.doesNotMatch(pg("sheet", MENU), /id="cbar"/, "献立ページに下端の帯が 2 段");
+    // D・E: 料理カードは上端に節へ飛ぶ切り替え。行き先の見出しがある
+    for (const pos of ["top", "back"]) {
+      const jump = pg(pos, "pork-roast").match(/<nav class="jump"[\s\S]*?<\/nav>/)[0];
+      for (const id of ["h-ing", "h-prep", "h-steps", "h-point"]) {
+        assert.match(jump, new RegExp(`href="#${id}"><svg class="ico"[^>]*aria-hidden="true">[\\s\\S]*?</svg><span>`), `${pos} の ${id} にアイコンと文字の対`);
+        assert.match(pg(pos, "pork-roast"), new RegExp(`<h2 id="${id}"`));
+      }
+    }
+    // E: 料理カードの下端に全幅の「献立へ戻る」。戻る経路を減らす（パンくずと末尾の戻るリンクを外す）。D は残す
+    const e = pg("back", "pork-apple-rosemary");
+    assert.match(e, new RegExp(`<div class="cbar" id="cbar"><a class="cb solid home" href="/preview/ui3/back/${l.id}/${MENU}" data-home="back">[^<]*へ戻る</a></div>`));
+    assert.doesNotMatch(e, /class="crumbs"|class="backto"/, "E にパンくずか末尾の戻るが残る");
+    assert.match(pg("top", "pork-roast"), /class="crumbs"[\s\S]*class="backto"/, "D はパンくずと末尾の戻るを残す（E との違いを比べる）");
+    assert.match(pg("back", "pork-roast"), /<a class="cb solid home" href="\/preview\/ui3\/back\/[a-z]+">一覧へ戻る<\/a>/, "献立に入っていない料理は一覧へ戻る");
+    assert.doesNotMatch(pg("back", MENU), /id="cbar"/, "E の献立ページに下端の帯が 2 段");
+  }
+});
+
+test("ui3: 各ページに候補の切り替えがあり、いまの候補に印が付く", () => {
+  for (const p of POSITIONS) for (const l of LOOKS) {
+    const html = PREVIEWS[`preview/ui3/${p.id}/${l.id}/${MENU}`];
+    const sw = html.match(/<section class="ui3" id="ui3"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(sw, `${p.id}/${l.id} に切り替えが無い`);
+    assert.equal((sw.match(/aria-current="page"/g) ?? []).length, 2, `${p.id}/${l.id} の印（位置 1・見た目 1）`);
+    assert.match(sw, new RegExp(`href="/preview/ui3/${p.id}/${l.id}/${MENU}" aria-current="page"`));
+    for (const q of POSITIONS) assert.match(sw, new RegExp(`href="/preview/ui3/${q.id}/${l.id}/${MENU}"`));
+    assert.equal((sw.match(/（表示中）/g) ?? []).length, 2, `${p.id}/${l.id} の「表示中」の文字（枠だけで示さない）`);
+    assert.doesNotMatch(html, /ui3-note/, "頭の注記は最初の 1 画面を取るので置かない");
+  }
+});
+
+test("ui3: プレビューの献立はチェックの保存キーを本番と分ける（プレビューの操作が本番に出ない）", () => {
+  assert.match(PAGES[MENU], /KEY='rc-menu:'\+slug/, "本番の保存キーが変わった");
+  for (const p of POSITIONS) for (const l of LOOKS) {
+    const html = PREVIEWS[`preview/ui3/${p.id}/${l.id}/${MENU}`];
+    assert.match(html, /KEY='rc-ui3-menu:'\+slug/, `${p.id}/${l.id} の保存キー`);
+    assert.doesNotMatch(html, /'rc-menu:'/, `${p.id}/${l.id} が本番の保存キーを使う`);
+  }
+});
+
+test("ui3: プレビューは本番と別の CSP・noindex のヘッダーで返し、本番の CSP は変えない", async () => {
+  const hashes = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
+  for (const html of Object.values(PREVIEWS)) for (const h of hashes(html)) assert.ok(PREVIEW_SCRIPT_HASHES.includes(h));
+  const prev = await worker.fetch(new Request(`https://x/preview/ui3/sheet/plus/${MENU}`));
+  assert.equal(prev.status, 200);
+  assert.equal(prev.headers.get("x-robots-tag"), "noindex, nofollow");
+  for (const h of hashes(await prev.text())) assert.ok(prev.headers.get("content-security-policy").includes(h));
+  const prod = await worker.fetch(new Request(`https://x/${MENU}`));
+  assert.equal(prod.headers.get("x-robots-tag"), null);
+  assert.ok(!PREVIEW_SCRIPT_HASHES.filter((h) => !SCRIPT_HASHES.includes(h)).some((h) => prod.headers.get("content-security-policy").includes(h)), "本番の CSP にプレビューのハッシュが入った");
+  assert.equal((await worker.fetch(new Request("https://x/preview/ui3/zzz/cur"))).status, 404);
+});
+
+test("ui3: 見やすさの改善の色は面ごとに文字 4.5:1・縁 3:1 以上（算出）", () => {
+  const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+  const base = PREVIEWS[`preview/ui3/now/cur/${MENU}`];
+  const baseL = vars(base.match(/:root\{([^}]*)\}/)[1]);
+  const baseD = vars(base.match(/prefers-color-scheme: dark\)\{:root\{([^}]*)\}/)[1]);
+  const plusL = { ...baseL, d0: "#7d3c8c", d1: "#1f5f8b", d2: "#6e5100", d3: "#2f6b3a", soon: "#a3361f", ...vars(PLUS_CSS.match(/\n:root\{([^}]*)\}/)[1]) };
+  const plusD = { ...baseD, d0: "#d9a7e8", d1: "#8cc4ec", d2: "#e3c25a", d3: "#93d39f", soon: "#ffab91", ...vars(PLUS_CSS.match(/prefers-color-scheme: dark\)\{:root\{([^}]*)\}/)[1]) };
+  for (const [name, t] of [["light", plusL], ["dark", plusD]]) {
+    for (const s of ["bg", "card", "done", "next"]) {
+      for (const f of ["ink", "sub", "accent-ink", "soon", "d0", "d1", "d2", "d3"]) assert.ok(contrast(t[f], t[s]) >= 4.5, `${name} ${f} on ${s} ${contrast(t[f], t[s]).toFixed(2)}`);
+      assert.ok(contrast(t.edge, t[s]) >= 3, `${name} edge on ${s} ${contrast(t.edge, t[s]).toFixed(2)}`);
+    }
+    assert.ok(contrast(t.card, t["accent-ink"]) >= 4.5, `${name} 塗りのボタンの文字`);
+  }
+});
+
+test("ui3: 見やすさの改善は補足の文字を 15px 以上（端末の既定 16px のとき）・当たりを 48px にする", () => {
+  assert.match(PLUS_CSS, /html\{font-size:106\.25%\}/);
+  // 補足の文字の最小は .875rem（16px × 106.25% × .875 ≈ 14.9px）。それより小さい指定を置かない
+  for (const [, v] of PLUS_CSS.matchAll(/font-size:([\d.]+)rem/g)) assert.ok(Number(v) >= 0.875, `font-size:${v}rem`);
+  for (const sel of [".crumbs", ".src", ".uses", ".dw h3", ".dw .dw-n", ".tabs .n", ".ph", ".foot", ".snote"]) assert.ok(PLUS_CSS.includes(sel), `${sel} の小さい文字を上げていない`);
+  assert.match(PLUS_CSS, /\.btn,\.backto a,\.tocard\{min-height:48px\}/);
+  assert.doesNotMatch(PLUS_CSS, /\.cb[,{]/, "plus は下端のバーの当たり（52px）を下げない");
+  assert.match(PLUS_CSS, /\.appbar\{border-bottom-color:var\(--edge\)\}\.dock,\.cbar\{border-top-color:var\(--edge\)\}/, "固定の帯の縁も 3:1 の色に");
+  assert.match(PLUS_CSS, /\.scale button\{width:48px;height:48px;font-size:1\.375rem\}/);
+});
