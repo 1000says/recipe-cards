@@ -130,10 +130,16 @@ async function openPage(scheme, width = 390, height = 844, mobile = true) {
   return { targetId, sessionId, errors };
 }
 
+// 実画面で ?from の書き換えを測るため、返す HTML を一時的に書き換える関数（null なら素通し）。
+// スクリプトは変えないので CSP のハッシュは合ったまま
+let htmlPatch = null;
+
 async function fulfill(sessionId, { requestId, request }) {
   try {
     const res = await worker.fetch(new Request(request.url, { method: request.method }));
-    const body = Buffer.from(await res.arrayBuffer()).toString("base64");
+    let raw = Buffer.from(await res.arrayBuffer());
+    if (htmlPatch && (res.headers.get("content-type") ?? "").includes("text/html")) raw = Buffer.from(htmlPatch(raw.toString("utf8")), "utf8");
+    const body = raw.toString("base64");
     const responseHeaders = [...res.headers].map(([name, value]) => ({ name, value }));
     await send("Fetch.fulfillRequest", { requestId, responseCode: res.status, responseHeaders, body }, sessionId);
   } catch (e) {
@@ -179,8 +185,9 @@ async function key(p, k, code) {
 const NO_OVERFLOW = `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`;
 const OVERFLOW_DETAIL = `'scale='+visualViewport.scale+' sw='+document.documentElement.scrollWidth+' cw='+document.documentElement.clientWidth+' '+[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,4).map(e=>e.tagName+'.'+e.className+'='+Math.round(e.getBoundingClientRect().right)).join(' ')`;
 const MEALS_JA = { breakfast: "朝食", lunch: "昼食", dinner: "夕食" };
-// 見えている操作部品の当たり（チェックは label の大きさ）。大きさ 0 の部品（hidden）は対象外
-const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk,.sw')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>!e.closest('.sw')||e.matches('.sw')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44})`;
+// 見えている操作部品の当たり（チェックは label の大きさ）。大きさ 0 の部品（hidden）は対象外。
+// 下限は 48px（DESIGN.md の target-min）。パンくずの文字のリンクと段取りの材料の開閉（summary）だけ 44px（docs/menu-pages.md 9.2）
+const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk,.sw')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>!e.closest('.sw')||e.matches('.sw')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect(),min=(e.closest('.crumbs')||e.matches('summary'))?44:48;return r.width<min||r.height<min})`;
 const TARGETS_OK = `${TARGETS}.length===0`;
 const TARGETS_DETAIL = `${TARGETS}.slice(0,5).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).join(' ')`;
 // 献立の短い題（「12月11日の夕食」）。パンくず・戻るの名前と突き合わせる
@@ -249,7 +256,7 @@ async function run() {
     check(`[${scheme}] 一覧の背景色`, (await ev(p, `getComputedStyle(document.body).backgroundColor`)) === BG[scheme]);
     const idxC = await ev(p, CONTRAST_FAILS());
     check(`[${scheme}] 一覧: 描画後の文字のコントラスト`, idxC.length === 0, idxC.join(" "));
-    check(`[${scheme}] 一覧: 当たりが 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+    check(`[${scheme}] 一覧: 当たりが 48px 以上（パンくず・開閉は 44px）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
     check(`[${scheme}] 一覧: 隠れるメニュー（☰・ドロワー）が無い`, await ev(p, `!document.getElementById('nav-open')&&!document.querySelector('dialog.drawer')`));
     await shot(p, `index-${scheme}`);
     await click(p, `main a[href="/${Object.keys(PAGES)[0]}"]`);
@@ -275,7 +282,7 @@ async function run() {
       const cardC = await ev(p, CONTRAST_FAILS());
       check(`${tag} 描画後の文字のコントラスト`, cardC.length === 0, cardC.join(" "));
       if (cardC.length) a11y.push(`${tag} コントラスト: ${cardC.join(" ")}`);
-      check(`${tag} 当たりが 44px 以上（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      check(`${tag} 当たりが 48px 以上（パンくず・開閉は 44px）（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
       await shot(p, `${slug}-${scheme}-0-top`);
 
       // 人数連動（＋ 2 回 → 4 人分＝2 倍）
@@ -376,7 +383,7 @@ async function run() {
         (m.stock ?? []).some((x) => x.expires_on === m.date));
       check(`${tag} 最初の画面に段取りの 1 行目が出る（下端のバーに隠れない）`, await ev(p,
         `(()=>{const r=document.getElementById('r1').getBoundingClientRect(),f=document.getElementById('go-next').getBoundingClientRect();return r.top<f.top-24})()`));
-      check(`${tag} 当たりが 44px 以上（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      check(`${tag} 当たりが 48px 以上（パンくず・開閉は 44px）（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
       const mC = await ev(p, CONTRAST_FAILS());
       check(`${tag} 描画後の文字のコントラスト（段取り）`, mC.length === 0, mC.join(" "));
       if (mC.length) a11y.push(`${tag} コントラスト: ${mC.join(" ")}`);
@@ -443,7 +450,7 @@ async function run() {
       await sleep(700);
       check(`${tag} 「完了して次へ」で 3 番を完了・「次」が 4 番へ・「元に戻す」が出る・読み上げに書く`, await ev(p,
         `document.getElementById('r3').classList.contains('done')&&document.getElementById('r4').getAttribute('aria-current')==='step'&&!document.getElementById('undo').hidden&&document.getElementById('live').textContent.startsWith('3 番を完了。')`));
-      check(`${tag} 下端のバー（「元に戻す」あり）: 当たり 44px 以上・横はみ出しなし`, (await ev(p, TARGETS_OK)) && (await ev(p, NO_OVERFLOW)), await ev(p, TARGETS_DETAIL));
+      check(`${tag} 下端のバー（「元に戻す」あり）: 当たり 48px 以上（パンくず・開閉は 44px）・横はみ出しなし`, (await ev(p, TARGETS_OK)) && (await ev(p, NO_OVERFLOW)), await ev(p, TARGETS_DETAIL));
       await click(p, "#undo");
       await sleep(500);
       check(`${tag} 「元に戻す」で 3 番が戻り、ボタンへフォーカス`, await ev(p,
@@ -546,6 +553,20 @@ async function run() {
       await nav(p, `/${m.dishes[1].recipe}?from=${slug}`);
       check(`${tag} ?from 付きの料理カードでも、下端の戻るバーは同じ献立を指す`, await ev(p,
         `document.querySelector('#cbar a').getAttribute('href')==='/${slug}'&&document.querySelector('#cbar a').textContent===${JSON.stringify(`${menuTitleOf(m)}へ戻る`)}`));
+      // ?from が別の献立なら、上端の戻ると下端の戻るバーをその献立へ書き換える（献立が 1 件だと書き換えが見えないので、
+      // 料理を含む献立の一覧〔data-menus〕に仮の献立を足して開く）
+      const OTHER = "2026-12-04-dinner";
+      htmlPatch = (h) => h.replace('data-menus="{', `data-menus="{&quot;${OTHER}&quot;:&quot;12月4日の夕食&quot;,`);
+      await nav(p, `/${m.dishes[1].recipe}?from=${OTHER}`);
+      const rewritten = await ev(p, `document.getElementById('nav-back').getAttribute('href')+'|'+document.querySelector('#nav-back span').textContent+'|'+document.querySelector('#cbar a').getAttribute('href')+'|'+document.querySelector('#cbar a').textContent`);
+      htmlPatch = null;
+      check(`${tag} ?from が別の献立なら、上端の戻ると下端の戻るバーがその献立へ変わる`, rewritten === `/${OTHER}|12月4日の夕食|/${OTHER}|12月4日の夕食へ戻る`, rewritten);
+      // 献立の「カードで見る」で開く手順（#step-n）は、上端の帯と下端の戻るバーの間に出る
+      await nav(p, `/${m.dishes[1].recipe}?from=${slug}#step-2`);
+      await sleep(150);
+      const deep = `(()=>{const e=document.getElementById('step-2');if(!e)return 'no step-2';const r=e.getBoundingClientRect(),top=document.querySelector('.appbar').getBoundingClientRect(),bar=document.getElementById('cbar').getBoundingClientRect();const ok=scrollY>0&&r.top>=Math.max(0,top.bottom)-1&&r.top+24<=bar.top;return ok?'ok':'step='+Math.round(r.top)+' appbar='+Math.round(top.bottom)+' cbar='+Math.round(bar.top)+' y='+Math.round(scrollY)})()`;
+      const deepR = await ev(p, deep);
+      check(`${tag} 手順への深いリンク（#step-2）で、行が上端の帯と下端の戻るバーに隠れない`, deepR === "ok", deepR);
       // ?from に知らない値・形の違う値を入れても戻る先は変わらない
       await nav(p, `/${m.dishes[1].recipe}?from=javascript:alert(1)`);
       check(`${tag} ?from の不正な値は使わない（上端の戻る・下端の戻るバーとも）`, (await ev(p, `document.getElementById('nav-back').getAttribute('href')+' '+document.querySelector('#cbar a').getAttribute('href')`)) === `/${slug} /${slug}`);
@@ -557,7 +578,7 @@ async function run() {
       await nav(wideP, `/${slug}`);
       check(`${tag} 広い画面: 左に材料・右に段取りの 2 カラム、タブは隠し題を出す`, await ev(wideP,
         `(()=>{const i=document.getElementById('panel-ings').getBoundingClientRect(),s=document.getElementById('panel-steps').getBoundingClientRect();return i.width>=300&&i.right<=s.left&&i.height>0&&document.querySelector('.tabs').getBoundingClientRect().height===0&&document.querySelector('.appbar .ttl').getBoundingClientRect().height>0})()`));
-      check(`${tag} 広い画面: 横はみ出しなし・当たり 44px 以上`, (await ev(wideP, NO_OVERFLOW)) && (await ev(wideP, TARGETS_OK)), await ev(wideP, TARGETS_DETAIL));
+      check(`${tag} 広い画面: 横はみ出しなし・当たり 48px 以上（パンくず・開閉は 44px）`, (await ev(wideP, NO_OVERFLOW)) && (await ev(wideP, TARGETS_OK)), await ev(wideP, TARGETS_DETAIL));
       const wC = await ev(wideP, CONTRAST_FAILS());
       check(`${tag} 広い画面: 描画後の文字のコントラスト`, wC.length === 0, wC.join(" "));
       await shot(wideP, `wide-${slug}-${scheme}-0-top`);
@@ -590,6 +611,10 @@ async function run() {
         `getComputedStyle(document.querySelector('.appbar')).position==='static'&&document.getElementById('cbar').getBoundingClientRect().height<=64&&${NO_OVERFLOW}`),
         await ev(land, `getComputedStyle(document.querySelector('.appbar')).position+' cbar='+Math.round(document.getElementById('cbar').getBoundingClientRect().height)`));
       await shot(land, `land-${m.dishes[1].recipe}-${scheme}`);
+      await nav(land, `/${m.dishes[1].recipe}?from=${slug}#step-2`);
+      await sleep(150);
+      const deepL = await ev(land, deep);
+      check(`${tag} 横向き: 手順への深いリンク（#step-2）で、行が下端の戻るバーに隠れない`, deepL === "ok", deepL);
       await send("Target.closeTarget", { targetId: land.targetId });
     }
 
@@ -600,7 +625,7 @@ async function run() {
       const overflow = await ev(narrow,
         `[...document.querySelectorAll('.slide')].some(s=>s.scrollWidth>s.clientWidth+1)`);
       check(`[${scheme}] ${slug} 320px で横はみ出しなし`, !overflow && (await ev(narrow, NO_OVERFLOW)));
-      check(`[${scheme}] ${slug} 320px で切り替えが 1 行の 4 列に収まり、文字が切れない・当たり 44px 以上`, await ev(narrow,
+      check(`[${scheme}] ${slug} 320px で切り替えが 1 行の 4 列に収まり、文字が切れない・当たり 48px 以上（パンくず・開閉は 44px）`, await ev(narrow,
         `(()=>{const a=[...document.querySelectorAll('.jump a')],rs=a.map(e=>e.getBoundingClientRect());return a.length===4&&rs.every(r=>Math.abs(r.top-rs[0].top)<1&&r.right<=innerWidth)&&a.every(e=>{const sp=e.querySelector('span');return sp.scrollWidth<=sp.clientWidth+1})})()`) && (await ev(narrow, TARGETS_OK)), await ev(narrow, TARGETS_DETAIL));
       check(`[${scheme}] ${slug} 320px で戻るバーの文字が 1 行に収まる`, await ev(narrow,
         `(()=>{const a=document.querySelector('#cbar a');return a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().height<=60})()`));
@@ -610,7 +635,7 @@ async function run() {
       check(`[${scheme}] ${slug} 320px で横はみ出しなし（縮小表示もなし）`, await ev(narrow, NO_OVERFLOW), await ev(narrow, OVERFLOW_DETAIL));
       await ev(narrow, `document.querySelectorAll('details').forEach(d=>d.open=true)`);
       check(`[${scheme}] ${slug} 320px で材料を開いても横はみ出しなし`, await ev(narrow, NO_OVERFLOW));
-      check(`[${scheme}] ${slug} 320px で当たりが 44px 以上`, await ev(narrow, TARGETS_OK), await ev(narrow, TARGETS_DETAIL));
+      check(`[${scheme}] ${slug} 320px で当たりが 48px 以上（パンくず・開閉は 44px）`, await ev(narrow, TARGETS_OK), await ev(narrow, TARGETS_DETAIL));
       await shot(narrow, `narrow-320-${slug}-${scheme}`);
       await ev(narrow, `scrollTo(0,0)`);
     }
