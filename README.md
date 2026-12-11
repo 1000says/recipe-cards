@@ -21,10 +21,24 @@ Worker 名と slug を変えると、そのリンクが切れます。
 | `/pork-apple-rosemary` | 豚ロースのソテー りんごとローズマリーのソース |
 | `/horse-tartare` | 馬肉のタルタル イタリア風 |
 | `/trevis-coppa-salad` | トレビスと菊芋、コッパのサラダ |
+| `/aji-carpaccio` | アジのカルパッチョ |
+| `/zucchini-frittata` | ズッキーニのフリッタータ |
+| `/2026-12-11-dinner` | 献立: 12月11日（金）の夕食（4 品） |
 
 - Worker 名は `recipe-cards` のままにします（`wrangler.toml`）。
 - 公開済みの slug は消さず、名前も変えません。
 - 末尾にスラッシュが付いた URL（`/pork-roast/`）は、付かない URL へ転送します。
+
+## 献立ページ（1 食 1 リンク・2026-12-11〜）
+
+その日の 1 食を、1 つの URL（`/<YYYY-MM-DD>-<breakfast|lunch|dinner>`）にまとめたページです。
+設計・データの形・登録側（献立チャット）への要求は `docs/menu-pages.md` が正です。
+
+- データは `menus/<slug>.json` です。料理の本文は持たず、`recipes/*.json` の行を参照します。
+- 段取りは料理をまたいだ 1 本の手順です。全料理の全行がちょうど 1 回ずつ出ないと、ビルドが止まります。
+- 参照には本文のハッシュを書きます。`node scripts/menu-hash.mjs <recipe-slug>` で全行のハッシュが出ます。
+- レシピの文面を直すと、その料理を使う献立のハッシュが合わなくなり、ビルドが止まります。段取りを見直してハッシュを書き直します。
+- Todoist は 1 食 1 タスクにし、タイトルを献立ページへのリンクにします。料理ごとのカードは残します。
 
 ## カードの仕様
 
@@ -105,7 +119,7 @@ npx wrangler@4 deploy   # [build] で scripts/build.mjs が走り、recipes/ か
 npx wrangler@4 deployments list   # 一番上が現在の版。Version ID を控える
 ```
 
-表示がおかしいときは、控えた版へ戻します。戻した後に 4 つの URL を開いて確かめます。
+表示がおかしいときは、控えた版へ戻します。戻した後に一覧と各 URL を開いて確かめます。
 
 ```bash
 npx wrangler@4 rollback <控えた Version ID>
@@ -119,6 +133,10 @@ npx wrangler@4 rollback <控えた Version ID>
 | パス | 役割 |
 |---|---|
 | `recipes/*.json` | レシピのデータ（1 件 1 ファイル） |
+| `menus/*.json` | 献立のデータ（1 食 1 ファイル） |
+| `src/menu.js` | 献立の検証と献立ページの HTML |
+| `scripts/menu-hash.mjs` | 献立の参照に書くハッシュを出す |
+| `docs/menu-pages.md` | 献立ページの設計 |
 | `src/render.js` | カードと一覧の HTML を作るテンプレート・データの検証 |
 | `src/worker.js` | Worker 本体（ルーティング・CSP などのヘッダ） |
 | `scripts/build.mjs` | データを検証し、`src/pages.generated.js` を作る |
@@ -132,11 +150,12 @@ npx wrangler@4 rollback <控えた Version ID>
 `tests/browser.mjs` は、本番と同じ URL への要求を横取りし、`src/worker.js` の応答を返します。
 CSP などのヘッダも本番と同じ条件で確かめます。ライトとダークの両方で次を見ます。
 
-- 一覧の 3 件のリンクと、そこからカードへの移動
+- 一覧の全ページのリンクと、そこからカードへの移動
 - 画面数とドットの数、1 画面が画面幅と同じこと、scroll-snap
 - タッチのスワイプで次の画面に吸着すること、前へ／次へのボタン
 - 人数を 1・4・8 人分にしたときのグラム数、下限と上限
 - 幅 320px で横にはみ出さないこと
 - コンソールのエラーと CSP 違反が無いこと
+- 献立ページ: タブの切り替え（矢印キーを含む）、段取りのチェックと保存・「最初から」、次の行まで送ること、行の下の材料と合算の表の人数連動、料理カードへの移動、320px で横にはみ出さないこと
 
 Chrome はサンドボックスの外で動かす必要があります（Claude Code のサンドボックス内では起動できません）。
