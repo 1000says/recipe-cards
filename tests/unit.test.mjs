@@ -487,3 +487,21 @@ test("段取りの行から料理カードのその手順へ飛べ、人数と�
   assert.doesNotMatch(INDEX + PAGES[MENU], /トップ（一覧）/);
 });
 
+
+test("当たりと横向きのバーの高さ（実画面テストの失敗 2026-12-12 の再発防止）", () => {
+  const html = PAGES[MENU];
+  // パンくずの「一覧」は字が 2 文字で幅 39px だった。当たりの幅を 44px 以上にする（docs/menu-pages.md §14 #16）
+  for (const page of [html, PAGES["pork-roast"]]) {
+    const rule = page.match(/\.crumbs a\{([^}]*)\}/)?.[1] ?? "";
+    assert.match(rule, /min-width:(4[4-9]|[5-9]\d)px/, "パンくずのリンクは幅も 44px 以上");
+    assert.match(rule, /min-height:(4[4-9]|[5-9]\d)px/, "パンくずのリンクは高さ 44px 以上");
+  }
+  // 横向き（高さ 500px 以下）の 1 段のバーは 64px 以下。高さ＝段の上下の余白＋タブの枠と余白＋タブのボタン＋バーの下線
+  const px = (re) => Number(html.match(re)?.[1]);
+  const segsPad = px(/\(max-height:500px\) and \(min-width:480px\)\{[^@]*?\.segs\{[^}]*padding:(\d+)px \d+px/);
+  const tabsPad = px(/\.tabs\{[^}]*padding:(\d+)px/);
+  const tabH = px(/\.tabs button\{[^}]*min-height:(\d+)px/);
+  const barH = 2 * segsPad + 2 * tabsPad + 2 + tabH + 1;
+  assert.ok(Number.isFinite(barH), "横向きのバーの寸法を CSS から読めない");
+  assert.ok(barH <= 64, `横向きのバーの高さ ${barH}px（64px 以下）`);
+});

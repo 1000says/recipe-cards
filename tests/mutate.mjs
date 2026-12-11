@@ -35,6 +35,8 @@ const MUTANTS_ALL = [
   { name: "献立: タブを切り替えない", file: "src/menu.js", from: ".hidden=!on", to: ".hidden=false", test: "browser" },
   { name: "献立: 人数を連動させない", file: "src/menu.js", from: "e.textContent=Math.round(b*serv/base*10)/10+e.dataset.u", to: "void 0", test: "browser" },
   { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
+  { name: "ナビ: パンくずの当たりの幅を外す", file: "src/nav.js", from: "justify-content:center;min-width:44px;min-height:44px", to: "min-height:44px", test: "unit" },
+  { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{order:2;flex:0 1 440px;padding:4px 8px}", to: ".segs{order:2;flex:0 1 440px;padding:6px 8px}", test: "unit" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
 ];
 const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;

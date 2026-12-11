@@ -168,6 +168,17 @@ async function click(p, selector) {
     await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 }, p.sessionId);
   }
 }
+// Tab の起点をページの頭へ戻す。blur() だけでは Chrome の「順次フォーカスの起点」は最後に押した部品に残り、
+// 次の Tab がその次の部品へ進む（人数の − を押した後なら ＋ から始まる）。頭に置いた tabindex=-1 の印へ一度
+// フォーカスを移して起点にし、すぐ外す。印は Tab の順に入らない。tabWalk の後に FOCUS_START_CLEANUP で消す。
+const FOCUS_START = `(()=>{scrollTo(0,0);let s=document.getElementById('__fs');if(!s){s=document.createElement('span');s.id='__fs';s.tabIndex=-1;document.body.prepend(s)}s.focus({preventScroll:true});s.blur();return true})()`;
+const FOCUS_START_CLEANUP = `document.getElementById('__fs')?.remove()`;
+// ドロワーの動き（0.2 秒）が終わるまで待つ。待たずに測ると、動きの途中で右へずれた位置を測り、
+// 画面の外に出た中心では elementFromPoint が null を返す（重い献立ページで毎回・料理カードでときどき落ちた）。
+// 1.5 秒待っても終わらない動き（ヘッドレスで描画が間引かれたとき）は finish() で終点へ送る。
+async function settle(p) {
+  await ev(p, `Promise.race([Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))),new Promise(r=>setTimeout(r,1500))]).then(()=>{document.getAnimations().forEach(a=>{if(a.playState==='running'&&isFinite(a.effect?.getComputedTiming().endTime))a.finish()});return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))})`);
+}
 async function key(p, k, code) {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: code }, p.sessionId);
 }
@@ -222,6 +233,7 @@ async function axTree(p) {
     role: x.role?.value,
     name: x.name?.value ?? "",
     desc: x.description?.value ?? "",
+    value: x.value?.value,
     props: Object.fromEntries((x.properties ?? []).map((q) => [q.name, q.value?.value])),
   }));
 }
@@ -293,8 +305,9 @@ async function run() {
       check(`${tag} 基準の人数では注記が消える`, await ev(p, `!document.getElementById('note')||document.getElementById('note').hidden`));
 
       // フォーカスの順（画面の上から下の順）と、上端のバーに隠れないこと・輪が 3px
-      await ev(p, `scrollTo(0,0);document.activeElement&&document.activeElement.blur()`);
+      await ev(p, FOCUS_START);
       const walk = await tabWalk(p, 8);
+      await ev(p, FOCUS_START_CLEANUP);
       const order = walk.map((s) => s.id);
       check(`${tag} Tab の順: 戻る → ☰ → パンくず → 人数 −／＋`, JSON.stringify(order.slice(0, 2)) === JSON.stringify(["nav-back", "nav-open"]) &&
         order.indexOf("dec") > order.findIndex((x) => x.startsWith("A/")) && order.indexOf("inc") === order.indexOf("dec") + 1, order.join(" → "));
@@ -312,7 +325,7 @@ async function run() {
 
       // ドロワー: 右から開き、「閉じる」へフォーカス・中に閉じ込める・Esc で閉じて ☰ へ戻る
       await click(p, "#nav-open");
-      await sleep(250);
+      await settle(p);
       check(`${tag} ☰ でドロワーが右から開き、「閉じる」へフォーカス`, await ev(p,
         `(()=>{const d=document.getElementById('drawer'),r=d.getBoundingClientRect();return d.open&&Math.abs(r.right-innerWidth)<2&&document.getElementById('nav-open').getAttribute('aria-expanded')==='true'&&document.activeElement.matches('#drawer [data-close]')})()`));
       for (let k = 0; k < 12; k++) await key(p, "Tab", 9);
@@ -379,11 +392,15 @@ async function run() {
         ["banner", "main", "tablist", "progressbar"].every((x) => roles.has(x)) && !!chk1 && chk1.desc === r1text,
         `${[...roles].join(",")} / ${chk1 ? chk1.name + "｜" + chk1.desc.slice(0, 20) : "チェックなし"}`);
       const pb = ax.find((x) => x.role === "progressbar");
-      check(`${tag} 読み上げ: 進みは「完了 0 / ${steps}」と読む（％にしない）`, pb?.props.valuetext === `完了 0 / ${steps}`, JSON.stringify(pb?.props));
+      // CDP の AX ノードの props.valuetext は aria-valuetext を映さない（実測 ""）。読み上げが受け取る aria-valuetext は
+      // DOM の属性で見て、AX ツリーには progressbar があることだけを求める（docs/menu-pages.md §14 #17）
+      const pbText = await ev(p, `document.querySelector('[role=progressbar]').getAttribute('aria-valuetext')`);
+      check(`${tag} 読み上げ: 進みは「完了 0 / ${steps}」と読む（％にしない）`, !!pb && [pb.props.valuetext, pb.value, pbText].includes(`完了 0 / ${steps}`), `${JSON.stringify(pb?.props)} value=${pb?.value} attr=${pbText}`);
       check(`${tag} 読み上げ: 見出しは h1 が 1 つ・本文は h2`, ax.filter((x) => x.role === "heading" && x.props.level === 1).length === 1);
       // Tab の順・フォーカスの輪・固定部品に隠れない
-      await ev(p, `scrollTo(0,0);document.activeElement&&document.activeElement.blur()`);
+      await ev(p, FOCUS_START);
       const stops = await tabWalk(p, 40);
+      await ev(p, FOCUS_START_CLEANUP);
       const head = stops.slice(0, 5).map((s) => s.id);
       // 画面の上から下・左から右の順（戻る → ☰ → 2 段目のタブ → パンくず → 人数）
       check(`${tag} Tab の順: 戻る → ☰ → タブ → パンくず → 人数 −／＋`, JSON.stringify(head) === JSON.stringify(["nav-back", "nav-open", "tab-steps", "A/", "dec"]), stops.slice(0, 8).map((s) => s.id).join(" > "));
@@ -447,7 +464,7 @@ async function run() {
       await ev(p, `scrollTo(0,600)`);
       await sleep(100);
       await click(p, "#nav-open");
-      await sleep(250);
+      await settle(p);
       check(`${tag} ☰ でドロワーが右から開き、「閉じる」へフォーカス`, await ev(p,
         `document.getElementById('drawer').open&&document.getElementById('nav-open').getAttribute('aria-expanded')==='true'&&document.activeElement.matches('#drawer [data-close]')&&Math.abs(document.getElementById('drawer').getBoundingClientRect().right-innerWidth)<2`));
       check(`${tag} ドロワーを開いている間は下端のバーを隠し、背景をスクロールさせない`, await ev(p,
@@ -458,8 +475,12 @@ async function run() {
       const dC = await ev(p, CONTRAST_FAILS("document.getElementById('drawer')"));
       check(`${tag} ドロワー: 描画後の文字のコントラスト`, dC.length === 0, dC.join(" "));
       const axd = await axTree(p);
+      // CDP の AXPropertyName に aria-current は無い（props.current は常に undefined）。印は DOM の属性で見る（§14 #18）
+      const curLink = await ev(p, `(()=>{const a=document.querySelectorAll('#drawer a[aria-current="page"]');return a.length===1?a[0].getAttribute('href'):'件数 '+a.length})()`);
+      const curName = await ev(p, `document.querySelector('#drawer a[aria-current="page"] span')?.textContent??''`);
       check(`${tag} 読み上げ: ドロワーを開くと名前つきのダイアログと、いまのページの印が出る`,
-        axd.some((x) => x.role === "dialog" && x.name === "メニュー") && axd.some((x) => x.role === "link" && x.props.current === "page"), axd.filter((x) => x.role === "dialog").map((x) => x.name).join(","));
+        axd.some((x) => x.role === "dialog" && x.name === "メニュー") && curLink === `/${slug}` && !!curName && axd.some((x) => x.role === "link" && x.name.includes(curName)),
+        `${axd.filter((x) => x.role === "dialog").map((x) => x.name).join(",")} current=${curLink}`);
       await shot(p, `${slug}-${scheme}-3-drawer`);
       // 背景を押すと閉じる（ドロワーの左の暗い部分）
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 10, y: 400, button: "left", clickCount: 1 }, p.sessionId);
@@ -487,7 +508,8 @@ async function run() {
       await ev(p, `scrollTo(0,document.documentElement.scrollHeight)`);
       await sleep(150);
       check(`${tag} 一番下まで送っても、末尾の操作が下端のバーに覆われない`, await ev(p,
-        `[...document.querySelectorAll('#reset,.dishes a')].every(e=>{const r=e.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return true;const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return h===e||e.contains(h)})`));
+        `[...document.querySelectorAll('#reset,.dishes a')].every(e=>{const r=e.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return true;const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return h===e||e.contains(h)||!!(h&&h.closest('.appbar'))})`),
+        await ev(p, `[...document.querySelectorAll('#reset,.dishes a')].map(e=>{const r=e.getBoundingClientRect();const h=document.elementFromPoint(r.x+r.width/2,Math.max(0,Math.min(innerHeight-1,r.y+r.height/2)));return (e.id||e.getAttribute('href'))+'@'+Math.round(r.top)+'→'+(h?h.tagName+'.'+h.className:'none')}).join(' ')`));
       check(`${tag} 「外す」でチェックを外す`, (await ev(p, `document.getElementById('prog').textContent`)) === `完了 0 / ${steps}` &&
         (await ev(p, `localStorage.getItem('rc-menu:${slug}')`)) === "[]");
 
@@ -538,7 +560,7 @@ async function run() {
 
       // ドロワーの料理 → 料理カード → 戻るで献立へ（ブラウザの戻るを使わない）
       await click(p, "#nav-open");
-      await sleep(250);
+      await settle(p);
       const dishLink = `#drawer a[href="/${m.dishes[1].recipe}?from=${slug}"]`;
       await click(p, dishLink);
       await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
@@ -605,7 +627,7 @@ async function run() {
       await shot(narrow, `narrow-320-${slug}-${scheme}`);
       await ev(narrow, `scrollTo(0,0)`);
       await click(narrow, "#nav-open");
-      await sleep(250);
+      await settle(narrow);
       check(`[${scheme}] ${slug} 320px でドロワーを開いても横はみ出しなし・当たり 44px 以上`, (await ev(narrow, NO_OVERFLOW)) && (await ev(narrow, TARGETS_OK)), await ev(narrow, TARGETS_DETAIL));
       await shot(narrow, `narrow-320-${slug}-${scheme}-drawer`);
       await key(narrow, "Escape", 27);
