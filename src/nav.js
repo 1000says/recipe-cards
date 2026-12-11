@@ -37,7 +37,7 @@ export const NAV_CSS = `
 .crumbs ol{display:flex;flex-wrap:wrap;align-items:center;margin:0;padding:0;list-style:none}
 .crumbs li{display:flex;align-items:center;min-width:0}
 .crumbs li+li::before{content:"›";padding:0 2px;color:var(--sub)}
-.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--accent-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.crumbs a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px;color:var(--accent-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .crumbs [aria-current]{padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sw{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:.95rem;cursor:pointer}
 .sw input{width:24px;height:24px;margin:0;accent-color:var(--accent-ink)}
