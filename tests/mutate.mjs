@@ -30,6 +30,8 @@ const MUTANTS_ALL = [
   { name: "献立: 合算を料理ごとにする", file: "src/menu.js", from: "const name = ingredientKey(ing.name);", to: "const name = ingredientKey(ing.name) + d.recipe;", test: "unit" },
   { name: "献立: 済を保存しない", file: "src/menu.js", from: "localStorage.setItem(KEY,", to: "void(KEY,", test: "browser" },
   { name: "献立: タブを切り替えない", file: "src/menu.js", from: ".hidden=!on", to: ".hidden=false", test: "browser" },
+  { name: "献立: 料理のリンクに人数を付けない（実画面）", file: "src/menu.js", from: "else u.searchParams.set('serv',serv)", to: "else void 0", test: "browser" },
+  { name: "カード: ?serv= の人数を使わない（実画面）", file: "src/render.js", from: "setServ(Number.isInteger(q)&&q>=MIN&&q<=MAX?q:base)", to: "setServ(base)", test: "browser" },
   { name: "献立: 人数を連動させない", file: "src/menu.js", from: "e.textContent=Math.round(b*serv/base*10)/10+e.dataset.u", to: "void 0", test: "browser" },
   { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
   { name: "ナビ: パンくずの当たりの幅を外す", file: "src/nav.js", from: "justify-content:center;min-width:44px;min-height:44px", to: "min-height:44px", test: "unit" },

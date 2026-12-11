@@ -155,7 +155,8 @@ async function nav(p, path) {
 }
 async function ev(p, expression) {
   const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, p.sessionId);
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+  // text は "Uncaught" だけのことが多い。中身（TypeError 等）は exception.description にある
+  if (r.exceptionDetails) throw new Error(`${r.exceptionDetails.text} ${r.exceptionDetails.exception?.description ?? ""} — ${expression.slice(0, 160)}`);
   return r.result.value;
 }
 async function shot(p, name) {
@@ -537,13 +538,19 @@ async function run() {
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }, p.sessionId);
 
       // 「この献立の料理」→ 料理カード → 戻るで献立へ（ブラウザの戻るを使わない）
-      const dishLink = `.dishes a[href="/${m.dishes[1].recipe}?from=${slug}"]`;
+      // 上で人数を +2 しているので、料理の元の人数と違えばリンクに &serv=<人数> が付く（menu.js の setServ・標準 §人数）
+      const servNow = m.servings + 2;
+      const dishHref = `/${m.dishes[1].recipe}?from=${slug}${servNow === recipes[m.dishes[1].recipe].servings ? "" : `&serv=${servNow}`}`;
+      const dishLink = `.dishes a[href="${dishHref}"]`;
+      check(`${tag} 人数を変えると料理のリンクに人数が付く`, await ev(p, `!!document.querySelector(${JSON.stringify(dishLink)})`),
+        await ev(p, `[...document.querySelectorAll('.dishes a')].map(a=>a.getAttribute('href')).join(' ')`));
       await ev(p, `document.querySelector(${JSON.stringify(dishLink)}).scrollIntoView({block:'center'})`);
       await sleep(100);
       await click(p, dishLink);
       await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
       await sleep(250);
-      check(`${tag} 「この献立の料理」から料理カードへ移る`, (await ev(p, "location.pathname+location.search")) === `/${m.dishes[1].recipe}?from=${slug}`);
+      check(`${tag} 「この献立の料理」から料理カードへ移る`, (await ev(p, "location.pathname+location.search")) === dishHref);
+      check(`${tag} 料理カードの人数が献立の人数に合う`, (await ev(p, `document.getElementById('sv').textContent`)) === `${servNow}人分`);
       check(`${tag} 料理カードの戻るは献立を指す（名前つき）`, await ev(p,
         `document.getElementById('nav-back').getAttribute('href')==='/${slug}'&&document.querySelector('#nav-back span').textContent.endsWith('の${MEALS_JA[m.meal]}')`));
       await click(p, "#nav-back");
