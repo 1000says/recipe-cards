@@ -79,9 +79,11 @@ for (const m of MUTANTS) {
     const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", timeout: 240000 });
     const out = `${r.stdout}${r.stderr}`;
     const fails = out.split("\n").filter((l) => /^FAIL |^not ok|✖/.test(l)).slice(0, 2);
-    const killed = r.status !== 0;
+    // 確認が FAIL した行があるときだけ検出と数える。異常終了（例外で途中終了）は欠陥を捕まえた証拠にならない
+    const killed = r.status !== 0 && fails.length > 0;
     if (!killed) survived++;
-    console.log(`${killed ? "検出" : "生存"}  ${m.name}${fails.length ? ` — ${fails.join(" / ").slice(0, 160)}` : ""}`);
+    const why = !killed && r.status !== 0 ? `（FAIL の行なしで終了コード ${r.status}＝異常終了: ${out.split("\n").find((l) => /^ERROR /.test(l)) ?? ""}）` : "";
+    console.log(`${killed ? "検出" : "生存"}  ${m.name}${why}${fails.length ? ` — ${fails.join(" / ").slice(0, 160)}` : ""}`);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
