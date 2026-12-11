@@ -285,7 +285,7 @@ html.lock .dock{display:none}
 @media (min-width:1000px){#panel-ings[hidden]{display:block!important}}${LOOK_CSS}`;
 
 // 献立ページのスクリプト（タブ・人数・段取りのチェック〔端末に保存〕・完了して次へ〔元に戻す〕・すべて外すの確認）。
-// ドロワーの開閉と調理モード（Wake Lock）は全ページ共通の NAV_JS が担う。スクリプトが動かなくても全文が読める（<noscript> で材料を開く）。
+// 確認ダイアログの bfcache 対策・調理モード（Wake Lock）・?from の書き換えは全ページ共通の NAV_JS が担う。スクリプトが動かなくても全文が読める（<noscript> で材料を開く）。
 const MENU_JS = `
 const $=i=>document.getElementById(i),root=$('menu'),slug=root.dataset.slug,base=Number(root.dataset.base),MIN=${MIN_SERVINGS},MAX=${MAX_SERVINGS};
 const still=matchMedia('(prefers-reduced-motion: reduce)'),beh=()=>still.matches?'auto':'smooth';

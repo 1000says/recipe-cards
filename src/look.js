@@ -35,6 +35,7 @@ main:not(#card):not(#menu)>h2{font-size:1rem}
 .tabs button{min-height:48px;font-size:1rem}
 .t,.dishes .t{font-size:1.125rem}
 .ib{font-size:1rem}
+.sw{min-height:48px}
 .chk input{width:28px;height:28px}`;
 
 // 料理カードの上端の切り替え（材料・下処理・作り方・ポイントへ飛ぶ 4 列）と、下端の全幅の戻るバー
@@ -44,10 +45,10 @@ export const CARD_NAV_CSS = `
 .jump .ico{width:18px;height:18px}
 .jump a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:720px){.jump{max-width:680px;margin:0 auto}}
-@media (max-width:359.98px){.jump{gap:2px;padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}.jump a{padding:2px 1px;font-size:.875rem}}
-html:has(.jump){scroll-padding-top:120px}
-html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:120px}
-@media (max-height:500px){.appbar:has(.jump){position:static}html:has(.jump){scroll-padding-top:0}html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}}
+@media (max-width:359.98px){.jump{gap:2px;padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}.jump a{padding:2px 1px}}
+html:has(.jump){scroll-padding-top:128px;scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:128px}
+@media (max-height:500px){.appbar:has(.jump){position:static}html:has(.jump){scroll-padding-top:0;scroll-padding-bottom:calc(64px + env(safe-area-inset-bottom))}html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}}
 .cbar{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;gap:12px;padding:8px max(16px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--card);border-top:1px solid var(--edge)}
 .cb{flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 12px;border-radius:10px;border:1.5px solid var(--accent-ink);background:var(--card);color:var(--accent-ink);font-size:1rem;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation;font-family:inherit}
 .cb.solid{background:var(--accent-ink);color:var(--card)}
@@ -59,7 +60,7 @@ html.lock .cbar{display:none}
 
 // 切り替えのアイコン。線の太さと形は nav.js の navIcon にそろえる
 const JUMP_ICON = {
-  ing: '<path d="M5 8h14l-1.5 11h-11zM9 8V6a3 3 0 016 0v2"/>',
+  ing: '<path d="M3 9h18l-2 11H5L3 9zM8 9l4-6 4 6"/>', // 献立のタブ「材料と在庫」の basket と同じ形
   prep: '<path d="M4 20L16 8M14 4l6 6-4 4-6-6z"/>',
   steps: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',
   point: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',

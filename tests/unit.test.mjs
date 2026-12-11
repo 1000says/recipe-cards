@@ -415,10 +415,16 @@ test("ナビ: 料理カードの上端の切り替えは材料・下処理・作
   const h = PAGES["pork-roast"];
   assert.match(h, /\.jump\{display:grid;grid-template-columns:repeat\(4,1fr\)/);
   assert.match(h, /\.jump a\{[^}]*min-height:48px/);
-  assert.match(h, /html:has\(\.jump\)\{scroll-padding-top:120px\}/);
+  assert.match(h, /html:has\(\.jump\)\{scroll-padding-top:128px;scroll-padding-bottom:calc\(80px \+ env\(safe-area-inset-bottom\)\)\}/);
   assert.match(h, /@media \(max-height:500px\)\{\.appbar:has\(\.jump\)\{position:static\}/);
-  // 幅 320px でも「ポイント」（約 15.9px × 4 字）が省略されないよう、360px 未満では余白を詰めて 0.875rem にする（算出・実画面テストで確かめる）
-  assert.match(h, /@media \(max-width:359\.98px\)\{\.jump\{gap:2px;[^}]*\}\.jump a\{padding:2px 1px;font-size:\.875rem\}\}/);
+  // 幅 320px でも「ポイント」（約 15.9px × 4 字）が省略されないよう、360px 未満では余白だけを詰める（文字は .9375rem のまま・算出・実画面テストで確かめる）
+  assert.match(h, /@media \(max-width:359\.98px\)\{\.jump\{gap:2px;[^}]*\}\.jump a\{padding:2px 1px\}\}/);
+  // 同じ「材料」は献立のタブと料理カードの切り替えで同じアイコン（かご）にする（@uiux-reviewer U9-3）
+  const basket = '<path d="M3 9h18l-2 11H5L3 9zM8 9l4-6 4 6"/>';
+  assert.ok(PAGES[readMenu().slug].includes(basket), "献立のタブにかごのアイコン");
+  assert.match(h, new RegExp(`<a href="#h-ing"><svg class="ico"[^>]*>${basket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</svg>`), "料理カードの「材料」も同じかご");
+  // 調理モードのスイッチも当たり 48px（DESIGN.md の target-min）
+  assert.match(h, /\.sw\{min-height:48px\}/);
 });
 
 test("ナビ: 料理カードの下端の戻るバーは、その料理を含む最新の献立へ（無ければ一覧へ）・本文の下に余白・ダイアログ中は隠す", () => {
