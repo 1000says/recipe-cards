@@ -327,9 +327,10 @@ setServ(base);paint();if(done.size&&next)next.scrollIntoView({block:'center'});l
  * 献立ページの HTML を返す。構成と標準は docs/menu-pages.md §2・§9。
  * @param {object} m 検証済みの献立
  * @param {Record<string, object>} recipes slug → 検証済みのレシピ
- * @param {{menus?:object[], recipeCount?:number}} [ctx] ドロワー用（献立は新しい順）
+ * @param {{menus?:object[], recipeCount?:number, ui3?:object|null}} [ctx] ドロワー用（献立は新しい順）。
+ *   ui3: プレビュー（/preview/ui3・src/ui3.js）だけが渡す差し込み。未指定なら本番の HTML と 1 バイトも変わらない。
  */
-export function renderMenu(m, recipes, { menus = [], recipeCount = Object.keys(recipes).length } = {}) {
+export function renderMenu(m, recipes, { menus = [], recipeCount = Object.keys(recipes).length, ui3 = null } = {}) {
   const cls = Object.fromEntries(m.dishes.map((d, i) => [d.recipe, `d${i}`]));
   const label = Object.fromEntries(m.dishes.map((d) => [d.recipe, d.label]));
   // 料理の名前の略称（色と文字の組。色だけで区別させない）
@@ -399,16 +400,16 @@ export function renderMenu(m, recipes, { menus = [], recipeCount = Object.keys(r
   const short = title.replace(/（.）/, "");
 
   const tabs = `<div class="segs"><div class="tabs" role="tablist" aria-label="表示の切り替え"><button type="button" role="tab" id="tab-steps" aria-controls="panel-steps" aria-selected="true">${icon("steps")}段取り<span class="n" id="mini-cnt">0/${total}</span></button><button type="button" role="tab" id="tab-ings" aria-controls="panel-ings" aria-selected="false" tabindex="-1">${icon("basket")}材料と在庫<span class="n">${agg.length}</span></button></div><div class="thin" role="progressbar" id="pm" aria-label="段取りの進み" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="0" aria-valuetext="${prog}"><i></i></div></div>`;
-  const bar = renderAppbar({ back: { href: "/", label: "一覧" }, title: short, below: tabs });
+  const bar = renderAppbar({ back: { href: "/", label: "一覧" }, title: short, below: tabs + (ui3?.below ?? ""), ...(ui3 ? { pos: ui3.pos } : {}) });
 
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title><style>${MENU_CSS}
-</style><noscript><style>#panel-ings{display:block!important}.segs,.dock,#reset,.scale button{display:none!important}</style></noscript></head><body>
+</style><noscript><style>#panel-ings{display:block!important}.segs,.dock,#reset,.scale button{display:none!important}</style></noscript>${ui3?.head ?? ""}</head><body>
 ${bar}
 <div class="wrap">
 <main id="menu" data-slug="${esc(m.slug)}" data-base="${m.servings}" data-date="${esc(m.date)}" data-meal="${esc(m.meal)}" data-dishes="${esc(m.dishes.map((d) => d.recipe).join(" "))}">
-${renderCrumbs([{ href: "/", label: "一覧" }, { label: short }])}
+${ui3?.top ?? ""}${renderCrumbs([{ href: "/", label: "一覧" }, { label: short }])}
 <div class="hd"><div class="kicker">献立 ・ ${m.dishes.length}品</div><h1>${phrase(title)}</h1><p class="lead">${esc(m.lead)}</p></div>
 ${alert}
 <div class="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">${icon("people")}人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val sv" aria-live="polite">${m.servings}人分</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}<p class="svnote" id="svnote" hidden>完了にした手順は、変える前の人数で作っています。</p></div>
@@ -423,13 +424,13 @@ ${phases}
 <p class="foot">名前の括弧書きを除いて、料理をまたいで合算しています。期限の印は${esc(title.replace(/の.+$/, ""))}を基準にしています。期限の記録が無い材料には印を付けていません。</p>
 </section>
 </div>
-<section aria-labelledby="h-dishes"><h2 class="sec" id="h-dishes">この献立の料理</h2><ul class="dishes" role="list">${dishes}</ul></section>
+<section aria-labelledby="h-dishes"><h2 class="sec" id="h-dishes">この献立の料理</h2><ul class="dishes" role="list">${dishes}</ul></section>${ui3?.foot ?? ""}
 </main>
 </div>
-<div class="dock" id="dock"><span class="dc" id="dock-cnt">${prog}</span><button type="button" class="btn quiet" id="undo" hidden>${icon("undo")}<span>元に戻す</span></button><button type="button" class="btn solid" id="go-next"><span class="gi-to">${icon("down")}</span><span class="gi-ok">${icon("check")}</span><span class="gl">いまの手順へ</span></button></div>
+<div class="dock" id="dock">${ui3?.dockStart ?? ""}<span class="dc" id="dock-cnt">${prog}</span><button type="button" class="btn quiet" id="undo" hidden>${icon("undo")}<span>元に戻す</span></button><button type="button" class="btn solid" id="go-next"><span class="gi-to">${icon("down")}</span><span class="gi-ok">${icon("check")}</span><span class="gl">いまの手順へ</span></button></div>
 <p class="sr" id="live" aria-live="polite"></p>
 <dialog class="confirm" id="confirm" aria-labelledby="cf-h" aria-describedby="cf-d"><h2 id="cf-h">チェックをすべて外しますか？</h2><p id="cf-d">この端末に保存した、この献立の完了のチェックを外します。</p><div class="acts"><button type="button" class="btn quiet" id="cf-no">やめる</button><button type="button" class="btn solid" id="cf-yes">外す</button></div></dialog>
-${renderDrawer({ menus, recipeCount, current: m.slug, focusMenu: m.slug })}
+${ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount, current: m.slug, focusMenu: m.slug, side: ui3?.side })}
 <script>${MENU_JS}
 </script><script>${NAV_JS}
 </script></body></html>`;

@@ -3,6 +3,7 @@ node_modules/
 dist/
 src/pages.generated.js
 tests/screens/
+tests/ui3/
 .dev.vars
 .env
 .env.*

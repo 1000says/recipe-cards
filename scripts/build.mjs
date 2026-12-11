@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { menuTitle, renderMenu, validateMenu } from "../src/menu.js";
 import { renderCard, renderIndex, validateRecipe } from "../src/render.js";
+import { buildUi3 } from "../src/ui3.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPES_DIR = join(ROOT, "recipes");
@@ -117,6 +118,9 @@ export function build({ preview = false } = {}) {
   for (const r of recipes) pages[r.slug] = renderCard(r, { ...ctx, home: nav.find((m) => m.dishes.some((d) => d.recipe === r.slug)) ?? null });
   for (const m of menus) pages[m.slug] = renderMenu(m, bySlug, ctx);
   const index = renderIndex(recipes, nav);
+  // UI 作り直し第3弾のプレビュー（/preview/ui3・docs/ui3-proposal.md）。本番の PAGES・CSP とは分けて持つ
+  // （本番のページの HTML も応答ヘッダーも変えない）
+  const previews = buildUi3({ recipes, menus, nav, bySlug, ctx });
   // 一覧もナビのスクリプトを持つので、CSP のハッシュに含める
   const hashes = scriptHashes([...Object.values(pages), index].join("\n"));
 
@@ -124,22 +128,27 @@ export function build({ preview = false } = {}) {
     "// 自動生成（scripts/build.mjs）。手で編集しない。元データは recipes/*.json。\n" +
     `export const PAGES = ${JSON.stringify(pages)};\n` +
     `export const INDEX = ${JSON.stringify(index)};\n` +
-    `export const SCRIPT_HASHES = ${JSON.stringify(hashes)};\n`;
+    `export const SCRIPT_HASHES = ${JSON.stringify(hashes)};\n` +
+    `export const PREVIEWS = ${JSON.stringify(previews)};\n` +
+    `export const PREVIEW_SCRIPT_HASHES = ${JSON.stringify(scriptHashes(Object.values(previews).join("\n")))};\n`;
   writeFileSync(join(ROOT, "src", "pages.generated.js"), out);
 
   if (preview) {
     const dist = join(ROOT, "dist");
     mkdirSync(dist, { recursive: true });
-    for (const [slug, html] of Object.entries(pages)) writeFileSync(join(dist, `${slug}.html`), html);
+    for (const [slug, html] of Object.entries({ ...pages, ...previews })) {
+      mkdirSync(dirname(join(dist, `${slug}.html`)), { recursive: true });
+      writeFileSync(join(dist, `${slug}.html`), html);
+    }
     writeFileSync(join(dist, "index.html"), index);
   }
-  return { count: recipes.length, menus: menus.length, slugs: Object.keys(pages) };
+  return { count: recipes.length, menus: menus.length, slugs: Object.keys(pages), previews: Object.keys(previews).length };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { count, menus, slugs } = build({ preview: process.argv.includes("--preview") });
-    console.log(`build: 料理 ${count} 件・献立 ${menus} 件（${slugs.join(", ")}）`);
+    const { count, menus, slugs, previews } = build({ preview: process.argv.includes("--preview") });
+    console.log(`build: 料理 ${count} 件・献立 ${menus} 件（${slugs.join(", ")}）・プレビュー ${previews} 枚`);
   } catch (e) {
     console.error(e.message);
     process.exit(1);

@@ -98,10 +98,17 @@ export const NAV_JS = NAV_JS_SRC;
  * 上端のアプリバー。1 段目＝左端に戻る（あれば）・題・右端に ☰。below は 2 段目（献立ページのタブ）。
  * @param {{back?:{href:string,label:string,menus?:Record<string,string>}, title:string, below?:string}} o
  */
-export function renderAppbar({ back, title, below = "" }) {
+export function renderAppbar({ back, title, below = "", pos }) {
   const backHtml = back
     ? `<a class="ib back" id="nav-back" href="${esc(back.href)}" aria-label="${esc(`${back.label}へ戻る`)}"${back.menus ? ` data-menus="${esc(JSON.stringify(back.menus))}"` : ""}>${navIcon("back")}<span>${esc(back.label)}</span></a>`
     : "";
+  // pos はプレビュー（/preview/ui3）だけが渡す。未指定なら本番の形（右端に ☰）。
+  if (pos === "left") {
+    return `<header class="appbar"><div class="bar">${backHtml}<a class="ib menu-l" id="nav-open" href="/#menus">${navIcon("menu")}<span>メニュー</span></a><p class="ttl">${esc(title)}</p></div>${below}</header>`;
+  }
+  if (pos === "top" || pos === "sheet" || pos === "back") {
+    return `<header class="appbar"><div class="bar">${backHtml}<p class="ttl">${esc(title)}</p></div>${below}</header>`;
+  }
   return `<header class="appbar"><div class="bar">${backHtml}<p class="ttl">${esc(title)}</p><a class="ib" id="nav-open" href="/#menus" aria-label="メニューを開く">${navIcon("menu")}</a></div>${below}</header>`;
 }
 
@@ -129,8 +136,9 @@ export function renderWakeTool() {
  * ドロワー（サイト全体のナビ）。どのページでも同じ中身で、いまのページに aria-current を付ける。
  * @param {{menus:{slug:string,title:string,dishes:{recipe:string,title:string}[]}[], recipeCount:number, current:string, focusMenu?:string}} o
  *   current: いまのページの slug（一覧は ""）。focusMenu: 料理の一覧を開いて見せる献立。
+ *   side: プレビューだけが渡す出る向き（"left"＝左から・"sheet"＝下から）。未指定は右から。
  */
-export function renderDrawer({ menus, recipeCount, current, focusMenu }) {
+export function renderDrawer({ menus, recipeCount, current, focusMenu, side }) {
   const cur = (slug) => (slug === current ? ' aria-current="page"' : "");
   const recent = menus.slice(0, DRAWER_MENUS);
   const items = recent
@@ -143,7 +151,7 @@ export function renderDrawer({ menus, recipeCount, current, focusMenu }) {
     })
     .join("");
   const more = menus.length > recent.length ? `<li><a href="/#menus">すべての献立（${menus.length}件）</a></li>` : "";
-  return `<dialog class="drawer" id="drawer" aria-labelledby="dw-h"><div class="dw"><div class="dw-top"><h2 id="dw-h">メニュー</h2><button type="button" class="ib" data-close aria-label="メニューを閉じる">${navIcon("close")}</button></div>
+  return `<dialog class="drawer${side ? ` ${esc(side)}` : ""}" id="drawer" aria-labelledby="dw-h"><div class="dw"><div class="dw-top"><h2 id="dw-h">メニュー</h2><button type="button" class="ib" data-close aria-label="メニューを閉じる">${navIcon("close")}</button></div>
 <nav aria-labelledby="dw-h"><ul><li><a href="/"${cur("")}>${navIcon("home")}<span>一覧</span></a></li></ul>
 ${items ? `<h3>献立</h3><ul>${items}${more}</ul>` : ""}
 <h3>料理</h3><ul><li><a href="/#recipes">${navIcon("dish")}<span>すべての料理</span><span class="dw-n">${recipeCount}品</span></a></li></ul></nav></div></dialog>`;

@@ -134,8 +134,9 @@ const q=Number(new URLSearchParams(location.search).get('serv'));setServ(Number.
  * @param {object} r 検証済みのレシピ
  * @param {{menus?:object[], recipeCount?:number, home?:{slug:string,short:string}|null}} [ctx]
  *   menus: 献立（新しい順・ドロワー用）。home: この料理を含む最新の献立（戻る先。無ければ一覧へ戻る）。
+ *   ui3: プレビュー（/preview/ui3・src/ui3.js）だけが渡す差し込み。未指定なら本番の HTML と 1 バイトも変わらない。
  */
-export function renderCard(r, { menus = [], recipeCount = 0, home = null } = {}) {
+export function renderCard(r, { menus = [], recipeCount = 0, home = null, ui3 = null } = {}) {
   const serv = `${r.servings}人分`;
   // 本文（下処理・手順・ポイント）にグラムが書かれているときだけ、人数を変えたら注記を出す
   const hasGrams = [...r.prep, ...r.steps, r.point].some((t) => /\d+(?:\.\d+)?g/.test(t));
@@ -161,23 +162,23 @@ export function renderCard(r, { menus = [], recipeCount = 0, home = null } = {})
   const backLinks = home
     ? `<a href="/${esc(home.slug)}" data-home="back">${esc(`${home.short}へ戻る`)}</a><a href="/">一覧へ</a>`
     : `<a href="/">一覧へ戻る</a>`;
-  const bar = renderAppbar({ back, title: r.title });
-  const drawer = renderDrawer({ menus, recipeCount, current: r.slug, focusMenu: home?.slug });
+  const bar = renderAppbar({ back, title: r.title, ...(ui3 ? { pos: ui3.pos, below: ui3.below } : {}) });
+  const drawer = ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount, current: r.slug, focusMenu: home?.slug, side: ui3?.side });
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(r.title)}</title><style>${CARD_CSS}
-</style><noscript><style>.scale button{display:none}</style></noscript></head><body>
+</style><noscript><style>.scale button{display:none}</style></noscript>${ui3?.head ?? ""}</head><body>
 ${bar}
 <main class="page" id="card" data-base="${r.servings}">
-${crumbs}
+${ui3?.top ?? ""}${ui3?.noCrumbs ? "" : crumbs}
 <div class="kicker">${esc(r.kicker)}</div><h1>${phrase(r.title)}</h1><p class="meta">${esc(r.lead)}</p>${badges}
 <div class="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val" id="sv" aria-live="polite">${serv}</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}</div>
 <section class="blk" aria-labelledby="h-ing"><h2 id="h-ing">材料（<span id="sv2">${serv}</span>）</h2><table>${rows}</table></section>
 <section class="blk" aria-labelledby="h-prep"><h2 id="h-prep">下処理</h2><ul class="prep">${prep}</ul></section>
 <section class="blk" aria-labelledby="h-steps"><h2 id="h-steps">作り方</h2><ol class="steps" role="list">${steps}</ol></section>
 <section class="blk" aria-labelledby="h-point"><h2 id="h-point">ポイント</h2>${hasGrams ? `<p class="meta" id="note" hidden>本文中の分量は${r.servings}人分の量です</p>` : ""}<p class="point">${esc(r.point)}</p><p class="meta src">出典: ${esc(r.source)}</p></section>
-<nav class="backto" aria-label="戻る">${backLinks}</nav>
-</main><p class="sr" id="live" aria-live="polite"></p>
+${ui3?.noBackto ? "" : `<nav class="backto" aria-label="戻る">${backLinks}</nav>`}${ui3?.foot ?? ""}
+</main><p class="sr" id="live" aria-live="polite"></p>${ui3?.bottom ?? ""}
 ${drawer}
 <script>${CARD_JS}
 </script><script>${NAV_JS}
@@ -189,7 +190,7 @@ ${drawer}
  * @param {object[]} recipes 検証済みのレシピ（表示順）
  * @param {{slug:string,title:string,names:string,dishes:object[]}[]} menus 献立（新しい順）
  */
-export function renderIndex(recipes, menus = []) {
+export function renderIndex(recipes, menus = [], ui3 = null) {
   const menuItems = menus
     .map(
       (m) =>
@@ -202,7 +203,7 @@ export function renderIndex(recipes, menus = []) {
         `<li><a href="/${esc(r.slug)}"><span class="k">${esc(r.kicker)}</span><span class="t">${phrase(r.title)}</span><span class="m">手順 ${r.steps.length}・${r.servings}人分</span><span class="go" aria-hidden="true">›</span></a></li>`,
     )
     .join("");
-  const drawer = renderDrawer({ menus, recipeCount: recipes.length, current: "", focusMenu: menus[0]?.slug });
+  const drawer = ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount: recipes.length, current: "", focusMenu: menus[0]?.slug, side: ui3?.side });
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>レシピカード</title><style>${THEME_CSS}
@@ -217,12 +218,12 @@ main a:active{border-color:var(--accent)}
 .t{font-size:17px;font-weight:700;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .m{color:var(--sub);font-size:13px}
 .go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}
-</style></head><body>
-${renderAppbar({ title: "レシピカード" })}
+</style>${ui3?.head ?? ""}</head><body>
+${renderAppbar({ title: "レシピカード", ...(ui3 ? { pos: ui3.pos, below: ui3.below } : {}) })}
 <main>
-<h1>一覧</h1>
-${menuItems ? `<h2 id="menus">献立</h2><ul role="list">${menuItems}</ul>` : ""}<h2 id="recipes">料理</h2><ul role="list">${items}</ul>
-</main>
+${ui3?.top ?? ""}<h1>一覧</h1>
+${menuItems ? `<h2 id="menus">献立</h2><ul role="list">${menuItems}</ul>` : ""}<h2 id="recipes">料理</h2><ul role="list">${items}</ul>${ui3?.foot ?? ""}
+</main>${ui3?.bottom ?? ""}
 ${drawer}
 <script>${NAV_JS}
 </script></body></html>`;
