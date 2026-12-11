@@ -17,6 +17,10 @@ Worker 名と slug を変えると、そのリンクが切れます。
 | `/pork-roast` | 豚ロースのロースト（塩だけ） |
 | `/jerusalem-artichoke` | 焼き菊芋と長ねぎのマリネ風 |
 | `/komatsuna-peas-salad` | 小松菜とグリーンピース、トレビスのサラダ |
+| `/morocco-ingen-goma-ae` | モロッコいんげんの胡麻和え |
+| `/pork-apple-rosemary` | 豚ロースのソテー りんごとローズマリーのソース |
+| `/horse-tartare` | 馬肉のタルタル イタリア風 |
+| `/trevis-coppa-salad` | トレビスと菊芋、コッパのサラダ |
 
 - Worker 名は `recipe-cards` のままにします（`wrangler.toml`）。
 - 公開済みの slug は消さず、名前も変えません。
