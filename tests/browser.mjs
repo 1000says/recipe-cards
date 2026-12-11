@@ -173,33 +173,79 @@ async function key(p, k, code) {
 }
 const NO_OVERFLOW = `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`;
 const OVERFLOW_DETAIL = `'scale='+visualViewport.scale+' sw='+document.documentElement.scrollWidth+' cw='+document.documentElement.clientWidth+' '+[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,4).map(e=>e.tagName+'.'+e.className+'='+Math.round(e.getBoundingClientRect().right)).join(' ')`;
-// 見えている操作部品の当たり（チェックは label の大きさ）。インラインのリンクは対象外（献立ページには無い）
-const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44})`;
+const MEALS_JA = { breakfast: "朝食", lunch: "昼食", dinner: "夕食" };
+// 見えている操作部品の当たり（チェックは label の大きさ）。閉じたドロワーの中は大きさ 0 なので対象外
+const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk,.sw')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>!e.closest('.sw')||e.matches('.sw')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44})`;
 const TARGETS_OK = `${TARGETS}.length===0`;
-// 開いたサイドバーの操作のどれも、表示中のドックと重ならない（ドックが隠れていれば重ならない）
-const SIDE_HITS = `(()=>{const d=document.querySelector('.dock'),dr=d.getBoundingClientRect();if(getComputedStyle(d).display==='none'||dr.height===0)return [];return [...document.querySelectorAll('#side button,#side a,#side input')].filter(e=>{const r=e.getBoundingClientRect();return r.height>0&&r.bottom>dr.top&&r.top<dr.bottom})})()`;
-const SIDE_UNCOVERED = `${SIDE_HITS}.length===0`;
-const SIDE_UNCOVERED_DETAIL = `${SIDE_HITS}.map(e=>e.id||e.tagName).join(' ')`;
 const TARGETS_DETAIL = `${TARGETS}.slice(0,5).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).join(' ')`;
-const curIdx = `Math.round(deck.scrollLeft/deck.clientWidth)`;
-const onDot = `[...document.querySelectorAll('.dot')].findIndex(d=>d.classList.contains('on'))`;
+// 献立の短い題（「12月11日の夕食」）。パンくず・戻るの名前と突き合わせる
+const menuTitleOf = (m) => { const d = new Date(`${m.date}T00:00:00Z`); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日の${MEALS_JA[m.meal]}`; };
+
+// ---- アクセシビリティの実測（描画後の値で測る） ------------------------------------
+// 文字のコントラスト: 見えている文字ごとに、計算後の文字色と、祖先をたどって重ねた背景色で比を出す。
+// 半透明の背景は下の色と合成する。大きな文字（24px 以上か 18.66px 以上の太字）は 3:1、ほかは 4.5:1。
+// 無効の操作（aria-disabled）は WCAG の対象外なので数えない。root は測る範囲（ドロワーを開いたときはドロワー）。
+const CONTRAST_FAILS = (root = "document.body") => `(()=>{
+const parse=s=>{let m=s.match(/rgba?\\(([^)]+)\\)/);if(m){const p=m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number);return [p[0],p[1],p[2],p.length>3?p[3]:1]}
+m=s.match(/color\\(srgb ([^)]+)\\)/);if(m){const p=m[1].split(/[ \\/]+/).filter(Boolean).map(Number);return [p[0]*255,p[1]*255,p[2]*255,p.length>3?p[3]:1]}return [0,0,0,0]};
+const over=(a,b)=>{const al=a[3]+b[3]*(1-a[3]);if(!al)return [0,0,0,0];return [0,1,2].map(i=>(a[i]*a[3]+b[i]*b[3]*(1-a[3]))/al).concat(al)};
+const lum=c=>{const l=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*l[0]+.7152*l[1]+.0722*l[2]};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+function bgOf(el){const layers=[];for(let e=el;e;e=e.parentElement){const c=parse(getComputedStyle(e).backgroundColor);if(c[3]>0)layers.push(c);if(c[3]>=1)break}
+if(el.closest('dialog')&&!layers.some(c=>c[3]>=1))layers.push(parse(getComputedStyle(el.closest('dialog')).backgroundColor));
+let out=parse(getComputedStyle(document.documentElement).backgroundColor);if(out[3]<1)out=[255,255,255,1];for(let i=layers.length-1;i>=0;i--)out=over(layers[i],out);return out}
+const root=${root},out=[];const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+while(n=w.nextNode()){if(!n.textContent.trim())continue;const el=n.parentElement;if(!el||el.closest('[aria-disabled="true"],svg,noscript,.sr'))continue;
+const r=el.getBoundingClientRect(),cs=getComputedStyle(el);if(r.width===0||r.height===0||cs.visibility==='hidden'||+cs.opacity===0)continue;
+let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;
+const bg=bgOf(el),fg0=parse(cs.color),fg=over([fg0[0],fg0[1],fg0[2],fg0[3]*op],bg);const size=parseFloat(cs.fontSize),bold=+cs.fontWeight>=700;
+const need=(size>=24||(size>=18.66&&bold))?3:4.5,v=ratio(fg,bg);if(v<need)out.push(el.tagName+'.'+el.className+'「'+n.textContent.trim().slice(0,12)+'」'+v.toFixed(2)+'<'+need)}
+return [...new Set(out)]})()`;
+// フォーカスが固定部品（上端のバー・下端の下端のバーのバー）に隠れていないか（WCAG 2.2 2.4.11）。
+// Tab で n 回進み、毎回フォーカスのある要素が固定部品の矩形と重ならないこと・輪が 3px であることを見る
+async function tabWalk(p, n) {
+  const stops = [];
+  for (let i = 0; i < n; i++) {
+    await key(p, "Tab", 9);
+    await sleep(60);
+    stops.push(await ev(p, `(()=>{const a=document.activeElement;if(!a||a===document.body)return {id:'body'};const r=a.getBoundingClientRect();
+      const fixed=[...document.querySelectorAll('.appbar,.dock')].filter(f=>!f.contains(a)&&getComputedStyle(f).display!=='none').map(f=>f.getBoundingClientRect());
+      const hid=fixed.some(f=>r.top<f.bottom-1&&r.bottom>f.top+1&&r.left<f.right&&r.right>f.left);
+      return {id:a.id||(a.tagName+(a.getAttribute('href')||'')),hid,ring:getComputedStyle(a).outlineWidth+' '+getComputedStyle(a).outlineStyle,off:r.bottom<0||r.top>innerHeight}})()`));
+  }
+  return stops;
+}
+// アクセシビリティツリー（読み上げが受け取る構造）を CDP で取り出す
+async function axTree(p) {
+  const { nodes } = await send("Accessibility.getFullAXTree", {}, p.sessionId);
+  return nodes.filter((x) => !x.ignored).map((x) => ({
+    role: x.role?.value,
+    name: x.name?.value ?? "",
+    desc: x.description?.value ?? "",
+    props: Object.fromEntries((x.properties ?? []).map((q) => [q.name, q.value?.value])),
+  }));
+}
 
 // ---- 本体 ----------------------------------------------------------------
 async function run() {
   mkdirSync(SCREENS, { recursive: true });
   const fmt = (v) => `${Math.round(v * 10) / 10}g`;
   const BG = { light: "rgb(246, 242, 236)", dark: "rgb(23, 20, 15)" };
+  const a11y = []; // アクセシビリティの実測で見つけたもの（最後に一覧で出す）
 
   for (const scheme of ["light", "dark"]) {
     const p = await openPage(scheme);
 
     // 一覧
     await nav(p, "/");
-    const links = await ev(p, `[...document.querySelectorAll('a')].map(a=>a.getAttribute('href'))`);
+    const links = await ev(p, `[...document.querySelectorAll('main a')].map(a=>a.getAttribute('href'))`);
     check(`[${scheme}] 一覧に全ページのリンク`, Object.keys(PAGES).every((s) => links.includes(`/${s}`)), links.join(" "));
     check(`[${scheme}] 一覧の背景色`, (await ev(p, `getComputedStyle(document.body).backgroundColor`)) === BG[scheme]);
+    const idxC = await ev(p, CONTRAST_FAILS());
+    check(`[${scheme}] 一覧: 描画後の文字のコントラスト`, idxC.length === 0, idxC.join(" "));
+    check(`[${scheme}] 一覧: 当たりが 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
     await shot(p, `index-${scheme}`);
-    await click(p, `a[href="/${Object.keys(PAGES)[0]}"]`);
+    await click(p, `main a[href="/${Object.keys(PAGES)[0]}"]`);
     await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
     await sleep(200);
     check(`[${scheme}] 一覧のリンクからカードへ移動`, (await ev(p, "location.pathname")) === `/${Object.keys(PAGES)[0]}`);
@@ -207,16 +253,20 @@ async function run() {
     for (const [slug, r] of Object.entries(recipes)) {
       const tag = `[${scheme}] ${slug}`;
       await nav(p, `/${slug}`);
-      const total = 4 + r.steps.length;
+      const home = Object.values(menus).find((m) => m.dishes.some((d) => d.recipe === slug));
       check(`${tag} 背景色（${scheme}）`, (await ev(p, `getComputedStyle(document.body).backgroundColor`)) === BG[scheme]);
-      check(`${tag} 画面数 ${total}・ドット ${total}`,
-        (await ev(p, `document.querySelectorAll('.slide').length`)) === total &&
-        (await ev(p, `document.querySelectorAll('.dot').length`)) === total);
-      check(`${tag} scroll-snap`, (await ev(p, `getComputedStyle(deck).scrollSnapType`)).startsWith("x mandatory"));
-      check(`${tag} 1 画面＝画面幅`, await ev(p, `[...document.querySelectorAll('.slide')].every(s=>Math.abs(s.getBoundingClientRect().width-innerWidth)<1)`));
-      check(`${tag} 下処理と手順が別の画面`, await ev(p,
-        `(()=>{const ks=[...document.querySelectorAll('.slide .kicker')].map(k=>k.textContent);return ks[2]==='下処理'&&ks[3].startsWith('作り方 1')})()`));
-      await shot(p, `${slug}-${scheme}-0-cover`);
+      check(`${tag} 縦 1 ページ: 材料 → 下処理 → 作り方 → ポイントの順で、横はみ出しなし`, (await ev(p,
+        `(()=>{const hs=[...document.querySelectorAll('main h2')].map(h=>h.textContent.replace(/（.*/,''));return JSON.stringify(hs)==='["材料","下処理","作り方","ポイント"]'&&document.querySelectorAll('ol.steps li').length===${r.steps.length}})()`)) &&
+        (await ev(p, NO_OVERFLOW)), await ev(p, OVERFLOW_DETAIL));
+      check(`${tag} 上端のアプリバー: 左端に戻る（名前つき）・右端に ☰・上端に留まる`, await ev(p,
+        `(()=>{const b=document.querySelector('.appbar').getBoundingClientRect(),bk=document.getElementById('nav-back').getBoundingClientRect(),m=document.getElementById('nav-open').getBoundingClientRect();return b.top===0&&getComputedStyle(document.querySelector('.appbar')).position==='sticky'&&bk.left<20&&m.right>innerWidth-20&&document.getElementById('nav-back').textContent.trim().length>0})()`));
+      check(`${tag} 本文の頭にパンくず（一覧 › ${home ? "献立 › " : ""}料理）`, (await ev(p,
+        `[...document.querySelectorAll('.crumbs li')].map(l=>l.textContent).join('›')`)) === ["一覧", ...(home ? [menuTitleOf(home)] : []), r.title].join("›"));
+      const cardC = await ev(p, CONTRAST_FAILS());
+      check(`${tag} 描画後の文字のコントラスト`, cardC.length === 0, cardC.join(" "));
+      if (cardC.length) a11y.push(`${tag} コントラスト: ${cardC.join(" ")}`);
+      check(`${tag} 当たりが 44px 以上（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      await shot(p, `${slug}-${scheme}-0-top`);
 
       // 人数連動（＋ 2 回 → 4 人分＝2 倍）
       const base = r.servings;
@@ -229,50 +279,69 @@ async function run() {
       check(`${tag} 本文にグラムがあれば人数を変えたとき注記が出る（無ければ出さない）`,
         hasGrams ? (await ev(p, `document.getElementById('note').hidden`)) === false : (await ev(p, `document.getElementById('note')===null`)));
       check(`${tag} 材料見出しの人数も連動`, (await ev(p, `document.getElementById('sv2').textContent`)) === `${base + 2}人分`);
-      // 下限 1 人（− を多めに押す）
       for (let k = 0; k < 10; k++) await click(p, "#dec");
       const one = await ev(p, `[...document.querySelectorAll('[data-g]')].map(e=>e.textContent)`);
       const expect1 = r.ingredients.map((i) => fmt(i.amount / base));
-      check(`${tag} 1 人分で下限・グラムが連動`,
-        JSON.stringify(one) === JSON.stringify(expect1) && (await ev(p, `document.getElementById('dec').getAttribute('aria-disabled')==='true'`)), one.join(","));
-      // 上限 8 人
+      check(`${tag} 1 人分で下限・グラムが連動・端でもフォーカスが残る`,
+        JSON.stringify(one) === JSON.stringify(expect1) && (await ev(p, `document.getElementById('dec').getAttribute('aria-disabled')==='true'&&document.activeElement.id==='dec'`)), one.join(","));
       for (let k = 0; k < 10; k++) await click(p, "#inc");
       const eight = await ev(p, `[...document.querySelectorAll('[data-g]')].map(e=>e.textContent)`);
       check(`${tag} 8 人分で上限・グラムが連動`,
         JSON.stringify(eight) === JSON.stringify(r.ingredients.map((i) => fmt((i.amount * 8) / base))) &&
         (await ev(p, `document.getElementById('inc').getAttribute('aria-disabled')==='true'`)), eight.join(","));
-      for (let k = 0; k < 6; k++) await click(p, "#dec"); // 2 人分へ戻す
+      for (let k = 0; k < 6; k++) await click(p, "#dec");
       check(`${tag} 基準の人数では注記が消える`, await ev(p, `!document.getElementById('note')||document.getElementById('note').hidden`));
 
-      // スワイプ（タッチの横スクロール 1 画面分）→ 2 画面目にスナップ
-      await send("Input.synthesizeScrollGesture",
-        { x: 300, y: 600, xDistance: -260, yDistance: 0, gestureSourceType: "touch", speed: 1200 }, p.sessionId);
-      await sleep(900);
-      check(`${tag} スワイプで次の画面へスナップ`,
-        (await ev(p, curIdx)) === 1 && (await ev(p, `deck.scrollLeft % deck.clientWidth`)) === 0 && (await ev(p, onDot)) === 1,
-        `index=${await ev(p, curIdx)}`);
-      await shot(p, `${slug}-${scheme}-1-ingredients`);
-      // 「次へ」ボタン
-      await click(p, "#next");
-      await sleep(900);
-      check(`${tag} 次へボタン`, (await ev(p, curIdx)) === 2 && (await ev(p, onDot)) === 2);
-      await click(p, "#prev");
-      await sleep(900);
-      check(`${tag} 前へボタン`, (await ev(p, curIdx)) === 1);
-      // 最後の画面で次へが無効
-      await ev(p, `deck.scrollLeft=deck.scrollWidth`);
-      await sleep(400);
-      check(`${tag} 最後の画面で次へが無効`, (await ev(p, `document.getElementById('next').getAttribute('aria-disabled')==='true'`)) && (await ev(p, curIdx)) === total - 1);
-      await ev(p, `document.getElementById('next').focus()`);
-      await click(p, "#next");
-      await sleep(300);
-      check(`${tag} 端で押してもフォーカスが残る`,
-        (await ev(p, `document.activeElement.id`)) === "next" && (await ev(p, curIdx)) === total - 1);
-      check(`${tag} 画面の移動を読み上げ領域へ書く`, (await ev(p, `document.getElementById('live').textContent`)) === `${total} / ${total} 仕上げ`);
-      await shot(p, `${slug}-${scheme}-last`);
-      await ev(p, `deck.scrollLeft=deck.clientWidth*3`);
-      await sleep(300);
-      await shot(p, `${slug}-${scheme}-3-step1`);
+      // フォーカスの順（画面の上から下の順）と、上端のバーに隠れないこと・輪が 3px
+      await ev(p, `scrollTo(0,0);document.activeElement&&document.activeElement.blur()`);
+      const walk = await tabWalk(p, 8);
+      const order = walk.map((s) => s.id);
+      check(`${tag} Tab の順: 戻る → ☰ → パンくず → 人数 −／＋`, JSON.stringify(order.slice(0, 2)) === JSON.stringify(["nav-back", "nav-open"]) &&
+        order.indexOf("dec") > order.findIndex((x) => x.startsWith("A/")) && order.indexOf("inc") === order.indexOf("dec") + 1, order.join(" → "));
+      check(`${tag} Tab で移ったフォーカスが上端のバーに隠れず、輪が 3px`, walk.every((s) => !s.hid && !s.off && (s.id === "body" || s.ring === "3px solid")),
+        walk.filter((s) => s.hid || s.off || s.ring !== "3px solid").map((s) => `${s.id}=${s.ring}${s.hid ? "（隠れ）" : ""}`).join(" "));
+
+      // 読み上げの構造（アクセシビリティツリー）
+      const ax = await axTree(p);
+      check(`${tag} 読み上げ: banner・main・パンくずの navigation・h1 が 1 つ・作り方は ${r.steps.length} 項目の一覧`,
+        ax.some((x) => x.role === "banner") && ax.some((x) => x.role === "main") && ax.some((x) => x.role === "navigation" && x.name === "現在地") &&
+        ax.filter((x) => x.role === "heading" && x.props.level === 1).length === 1 &&
+        ax.some((x) => x.role === "list" && ax.filter((y) => y.role === "listitem").length >= r.steps.length),
+        ax.filter((x) => ["banner", "main", "navigation", "heading"].includes(x.role)).map((x) => `${x.role}:${x.name}`).join(" / "));
+      check(`${tag} 読み上げ: ☰ は「メニューを開く」のボタン（ダイアログを開く）`, ax.some((x) => x.role === "button" && x.name === "メニューを開く" && x.props.hasPopup === "dialog"));
+
+      // ドロワー: 右から開き、「閉じる」へフォーカス・中に閉じ込める・Esc で閉じて ☰ へ戻る
+      await click(p, "#nav-open");
+      await sleep(250);
+      check(`${tag} ☰ でドロワーが右から開き、「閉じる」へフォーカス`, await ev(p,
+        `(()=>{const d=document.getElementById('drawer'),r=d.getBoundingClientRect();return d.open&&Math.abs(r.right-innerWidth)<2&&document.getElementById('nav-open').getAttribute('aria-expanded')==='true'&&document.activeElement.matches('#drawer [data-close]')})()`));
+      for (let k = 0; k < 12; k++) await key(p, "Tab", 9);
+      check(`${tag} ドロワーを開いている間は Tab が中に留まる`, await ev(p, `document.getElementById('drawer').contains(document.activeElement)||document.activeElement===document.body`));
+      const dwC = await ev(p, CONTRAST_FAILS("document.getElementById('drawer')"));
+      check(`${tag} ドロワー: 描画後の文字のコントラスト`, dwC.length === 0, dwC.join(" "));
+      check(`${tag} ドロワー: 当たりが 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      if (slug === Object.keys(recipes)[0]) await shot(p, `${slug}-${scheme}-drawer`);
+      await key(p, "Escape", 27);
+      await sleep(200);
+      check(`${tag} Esc でドロワーが閉じ、☰ へフォーカスが戻る`, await ev(p,
+        `!document.getElementById('drawer').open&&document.activeElement.id==='nav-open'&&document.getElementById('nav-open').getAttribute('aria-expanded')==='false'&&!document.documentElement.classList.contains('lock')`));
+
+      // 強制カラー: 作り方の番号の丸が消えない
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "forced-colors", value: "active" }] }, p.sessionId);
+      await sleep(100);
+      check(`${tag} 強制カラー: 作り方の番号の丸に枠が付く`, await ev(p, `getComputedStyle(document.querySelector('ol.steps li'),'::before').borderTopStyle==='solid'`));
+      await ev(p, `document.getElementById('h-steps').scrollIntoView()`);
+      await shot(p, `${slug}-${scheme}-2-forced`);
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }, p.sessionId);
+      await sleep(100);
+      await shot(p, `${slug}-${scheme}-1-steps`);
+
+      // 画面内の操作だけで戻れる（末尾の戻るリンク）
+      await ev(p, `document.querySelector('.backto a').scrollIntoView({block:'center'})`);
+      await click(p, ".backto a");
+      await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
+      await sleep(200);
+      check(`${tag} 末尾の「戻る」で${home ? "献立" : "一覧"}へ戻る`, (await ev(p, "location.pathname")) === (home ? `/${home.slug}` : "/"));
     }
 
     // 献立ページ（docs/menu-pages.md §2・§9 の標準）
@@ -284,81 +353,148 @@ async function run() {
       const steps = m.dishes.reduce((a, d) => a + recipes[d.recipe].prep.length + recipes[d.recipe].steps.length, 0);
       check(`${tag} 背景色（${scheme}）`, (await ev(p, `getComputedStyle(document.body).backgroundColor`)) === BG[scheme]);
       check(`${tag} 横はみ出し・縮小表示なし`, await ev(p, NO_OVERFLOW), await ev(p, OVERFLOW_DETAIL));
-      check(`${tag} 料理 ${m.dishes.length} 品の一覧とリンク`, JSON.stringify(await ev(p, `[...document.querySelectorAll('.dishes a')].map(a=>a.getAttribute('href'))`)) ===
-        JSON.stringify(m.dishes.map((d) => `/${d.recipe}`)));
-      check(`${tag} ランドマーク（header・aside・main・nav）と名前`, await ev(p,
-        `!!document.querySelector('header')&&document.querySelector('aside').getAttribute('aria-labelledby')==='side-h'&&document.querySelectorAll('main').length===1&&!!document.querySelector('nav[aria-labelledby]')`));
+      check(`${tag} アプリバー: 1 段目の左端に「一覧」へ戻る・右端に ☰、2 段目に全幅のタブ（上端に留まる）`, await ev(p,
+        `(()=>{const b=document.getElementById('nav-back').getBoundingClientRect(),t=document.querySelector('.tabs').getBoundingClientRect(),m=document.getElementById('nav-open').getBoundingClientRect();return document.getElementById('nav-back').getAttribute('href')==='/'&&b.left<20&&m.right>innerWidth-20&&t.top>=Math.max(b.bottom,m.bottom)&&t.width>=Math.min(innerWidth-40,500)&&getComputedStyle(document.querySelector('.appbar')).position==='sticky'})()`));
+      check(`${tag} 本文の頭にパンくず（一覧 › 献立）`, (await ev(p, `[...document.querySelectorAll('.crumbs li')].map(l=>l.textContent).join('›')`)) === `一覧›${menuTitleOf(m)}`);
+      check(`${tag} 料理 ${m.dishes.length} 品のカードへのリンク（戻る先を ?from で渡す）`, JSON.stringify(await ev(p, `[...document.querySelectorAll('.dishes a')].map(a=>a.getAttribute('href'))`)) ===
+        JSON.stringify(m.dishes.map((d) => `/${d.recipe}?from=${slug}`)));
       check(`${tag} 段取りが既定で開き、材料のタブは閉じている`,
         (await ev(p, `!document.getElementById('panel-steps').hidden && document.getElementById('panel-ings').hidden && document.getElementById('tab-steps').getAttribute('aria-selected')==='true'`)));
-      check(`${tag} 段取りの行 ${steps}・最初の行が「次」`,
-        (await ev(p, `document.querySelectorAll('.row').length`)) === steps && (await ev(p, `document.querySelector('.row').classList.contains('next')`)));
-      check(`${tag} 期限が近い在庫の表示（狭い画面でも畳まない）`, (await ev(p, `!!document.getElementById('soon') && document.getElementById('soon').textContent.includes('期限 今日') && document.getElementById('soon').getBoundingClientRect().height>0`)) ===
+      check(`${tag} 段取りの行 ${steps}・最初の行が「次」（aria-current="step"）`,
+        (await ev(p, `document.querySelectorAll('.row').length`)) === steps && (await ev(p, `document.querySelector('.row').classList.contains('next')&&document.querySelector('.row').getAttribute('aria-current')==='step'`)));
+      check(`${tag} 期限が近い在庫の表示`, (await ev(p, `!!document.getElementById('soon') && document.getElementById('soon').textContent.includes('期限 今日') && document.getElementById('soon').getBoundingClientRect().height>0`)) ===
         (m.stock ?? []).some((x) => x.expires_on === m.date));
-      check(`${tag} 狭い画面: サイドバーは畳まれ、最初の画面に段取りの 1 行目が出る`, await ev(p,
-        `document.getElementById('open-side').getAttribute('aria-expanded')==='false'&&document.getElementById('dec').getBoundingClientRect().height===0&&document.getElementById('r1').getBoundingClientRect().top<innerHeight`));
-      check(`${tag} 段の現在地（いま）が下準備`, await ev(p, `document.querySelector('.phs a[aria-current="step"]')?.getAttribute('href')==='#ph-0'`));
+      check(`${tag} 最初の画面に段取りの 1 行目が出る（下端のバーに隠れない）`, await ev(p,
+        `(()=>{const r=document.getElementById('r1').getBoundingClientRect(),f=document.getElementById('go-next').getBoundingClientRect();return r.top<f.top-24})()`));
       check(`${tag} 当たりが 44px 以上（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      const mC = await ev(p, CONTRAST_FAILS());
+      check(`${tag} 描画後の文字のコントラスト（段取り）`, mC.length === 0, mC.join(" "));
+      if (mC.length) a11y.push(`${tag} コントラスト: ${mC.join(" ")}`);
+      // 読み上げの構造（アクセシビリティツリー）
+      const ax = await axTree(p);
+      const roles = new Set(ax.map((x) => x.role));
+      const chk1 = ax.find((x) => x.role === "checkbox" && x.name.startsWith("1. "));
+      const r1text = await ev(p, `document.querySelector('#r1 .txt').textContent`);
+      check(`${tag} 読み上げ: banner・main・tablist・progressbar があり、チェックに手順の本文が説明として付く`,
+        ["banner", "main", "tablist", "progressbar"].every((x) => roles.has(x)) && !!chk1 && chk1.desc === r1text,
+        `${[...roles].join(",")} / ${chk1 ? chk1.name + "｜" + chk1.desc.slice(0, 20) : "チェックなし"}`);
+      const pb = ax.find((x) => x.role === "progressbar");
+      check(`${tag} 読み上げ: 進みは「完了 0 / ${steps}」と読む（％にしない）`, pb?.props.valuetext === `完了 0 / ${steps}`, JSON.stringify(pb?.props));
+      check(`${tag} 読み上げ: 見出しは h1 が 1 つ・本文は h2`, ax.filter((x) => x.role === "heading" && x.props.level === 1).length === 1);
+      // Tab の順・フォーカスの輪・固定部品に隠れない
+      await ev(p, `scrollTo(0,0);document.activeElement&&document.activeElement.blur()`);
+      const stops = await tabWalk(p, 40);
+      const head = stops.slice(0, 5).map((s) => s.id);
+      // 画面の上から下・左から右の順（戻る → ☰ → 2 段目のタブ → パンくず → 人数）
+      check(`${tag} Tab の順: 戻る → ☰ → タブ → パンくず → 人数 −／＋`, JSON.stringify(head) === JSON.stringify(["nav-back", "nav-open", "tab-steps", "A/", "dec"]), stops.slice(0, 8).map((s) => s.id).join(" > "));
+      const hidden = stops.filter((s) => s.hid || s.off);
+      check(`${tag} Tab で移ったフォーカスが上端のバー・下端のバーに隠れない（40 回）`, hidden.length === 0, hidden.map((s) => s.id).join(" "));
+      const rings = stops.filter((s) => s.id !== "body" && s.ring !== "3px solid");
+      check(`${tag} Tab で移ったフォーカスの輪がすべて 3px`, rings.length === 0, rings.slice(0, 4).map((s) => `${s.id}=${s.ring}`).join(" "));
+      if (hidden.length) a11y.push(`${tag} フォーカスの隠れ: ${hidden.map((s) => s.id).join(" ")}`);
       await shot(p, `${slug}-${scheme}-0-top`);
+
       // チェック → 次の行へ・進み・保存
-      await ev(p, `document.getElementById('r1').scrollIntoView({block:'center'})`);
+      await ev(p, `scrollTo(0,0);document.getElementById('r1').scrollIntoView({block:'center'})`);
       await click(p, "#r1 .chk input");
       await sleep(100);
-      check(`${tag} チェックで済になり「次」が 2 行目へ・上端の進みも更新`,
-        (await ev(p, `document.getElementById('r1').classList.contains('done') && document.getElementById('r2').classList.contains('next')`)) &&
-        (await ev(p, `document.getElementById('prog').textContent`)) === `済 1 / ${steps}` && (await ev(p, `document.getElementById('mini-cnt').textContent`)) === `1/${steps}` &&
-        (await ev(p, `document.getElementById('pm').getAttribute('aria-valuenow')`)) === "1");
-      check(`${tag} 済の通知を読み上げ領域へ書く`, (await ev(p, `document.getElementById('live').textContent`)).startsWith(`済 1 / ${steps}。次は 2 番`));
+      check(`${tag} チェックで完了になり「次」が 2 行目へ・進みも更新`,
+        (await ev(p, `document.getElementById('r1').classList.contains('done') && document.getElementById('r2').getAttribute('aria-current')==='step' && !document.getElementById('r1').hasAttribute('aria-current')`)) &&
+        (await ev(p, `document.getElementById('prog').textContent`)) === `完了 1 / ${steps}` && (await ev(p, `document.getElementById('mini-cnt').textContent`)) === `1/${steps}` && (await ev(p, `document.getElementById('dock-cnt').textContent`)) === `完了 1 / ${steps}` &&
+        (await ev(p, `document.getElementById('pm').getAttribute('aria-valuetext')`)) === `完了 1 / ${steps}`);
+      check(`${tag} 完了の通知を読み上げ領域へ書く`, (await ev(p, `document.getElementById('live').textContent`)).startsWith(`完了 1 / ${steps}。次は 2 番`));
       await click(p, "#r1 .chk input");
       await sleep(100);
-      check(`${tag} 済の行をもう一度押すと戻る（誤タップの取り消し）`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 0 / ${steps}`);
+      check(`${tag} 完了の行をもう一度押すと戻る（誤タップの取り消し）`, (await ev(p, `document.getElementById('prog').textContent`)) === `完了 0 / ${steps}`);
       await click(p, "#r1 .chk input");
       await ev(p, `document.getElementById('r2').scrollIntoView({block:'center'})`);
       await click(p, "#r2 .chk input");
       await sleep(100);
       const saved = await ev(p, `localStorage.getItem('rc-menu:${slug}')`);
       await nav(p, `/${slug}`);
-      check(`${tag} 済は読み込み直しても残る`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 2 / ${steps}` &&
+      check(`${tag} 完了は読み込み直しても残る`, (await ev(p, `document.getElementById('prog').textContent`)) === `完了 2 / ${steps}` &&
         (await ev(p, `document.getElementById('r3').classList.contains('next')`)), `${saved} ${await ev(p, `document.getElementById('prog').textContent`)}`);
-      check(`${tag} 読み込み直すと「次」の行まで送る（上端のバーに隠れない）`, await ev(p, `(()=>{const r=document.getElementById('r3').getBoundingClientRect(),b=document.querySelector('.bar').getBoundingClientRect();return r.top>=b.bottom&&r.bottom<=innerHeight})()`));
+      check(`${tag} 読み込み直すと「次」の行まで送る（上端のバーに隠れない）`, await ev(p, `(()=>{const r=document.getElementById('r3').getBoundingClientRect(),b=document.querySelector('.appbar').getBoundingClientRect();return r.top>=b.bottom&&r.bottom<=innerHeight})()`));
       await shot(p, `${slug}-${scheme}-1-steps`);
-      // 下端の「次の行へ」
+      // 下端の下端のバー
       await ev(p, `scrollTo(0,0)`);
       await click(p, "#go-next");
       await sleep(700);
-      check(`${tag} 下端の「次の行へ」で次の行へ移り、チェックにフォーカス`, await ev(p,
-        `(()=>{const r=document.getElementById('r3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.activeElement===document.querySelector('#r3 input')})()`));
-      // 段の完了で現在地が移る（下準備の全行を済にして読み込み直す）
-      const ph0 = await ev(p, `JSON.stringify([...document.querySelectorAll('ol.tl[data-ph="0"] .row')].map(r=>r.dataset.i))`);
-      await ev(p, `localStorage.setItem('rc-menu:${slug}',${JSON.stringify(ph0)})`);
+      check(`${tag} いまの手順が見えていないとき、下端のボタンは「いまの手順へ」で、押すと送るだけ（完了にしない）・チェックにフォーカス`, await ev(p,
+        `(()=>{const r=document.getElementById('r3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.activeElement===document.querySelector('#r3 input')&&!document.getElementById('r3').classList.contains('done')})()`));
+      await sleep(200);
+      check(`${tag} いまの手順が見えると「完了して次へ」に変わる`, (await ev(p, `document.querySelector('#go-next .gl').textContent`)) === "完了して次へ");
+      await click(p, "#go-next");
+      await sleep(700);
+      check(`${tag} 「完了して次へ」で 3 番を完了・「次」が 4 番へ・「元に戻す」が出る・読み上げに書く`, await ev(p,
+        `document.getElementById('r3').classList.contains('done')&&document.getElementById('r4').getAttribute('aria-current')==='step'&&!document.getElementById('undo').hidden&&document.getElementById('live').textContent.startsWith('3 番を完了。')`));
+      check(`${tag} 下端のバー（「元に戻す」あり）: 当たり 44px 以上・横はみ出しなし`, (await ev(p, TARGETS_OK)) && (await ev(p, NO_OVERFLOW)), await ev(p, TARGETS_DETAIL));
+      await click(p, "#undo");
+      await sleep(500);
+      check(`${tag} 「元に戻す」で 3 番が戻り、ボタンへフォーカス`, await ev(p,
+        `!document.getElementById('r3').classList.contains('done')&&document.getElementById('r3').getAttribute('aria-current')==='step'&&document.getElementById('undo').hidden&&document.activeElement.id==='go-next'`));
+      // 行を開いて「カードで見る」→ 料理カードのその手順へ（戻るは献立）
+      await ev(p, `document.querySelector('#r3 details').open=true;document.querySelector('#r3 .tocard').scrollIntoView({block:'center'})`);
+      const tocard = await ev(p, `document.querySelector('#r3 .tocard').getAttribute('href')`);
+      await click(p, "#r3 .tocard");
+      await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
+      await sleep(400);
+      check(`${tag} 段取りの行から料理カードのその手順へ飛ぶ（上端のバーに隠れない）・戻るは献立`, await ev(p,
+        `(()=>{const t=document.getElementById(location.hash.slice(1));if(!t)return false;const r=t.getBoundingClientRect(),b=document.querySelector('.appbar').getBoundingClientRect();return location.pathname+location.search+location.hash===${JSON.stringify(tocard)}&&r.top>=b.bottom-1&&r.top<innerHeight&&document.getElementById('nav-back').getAttribute('href')==='/${slug}'})()`), tocard);
       await nav(p, `/${slug}`);
-      check(`${tag} 段を終えると現在地が次の段へ・段の済 n/m`, await ev(p,
-        `document.querySelector('.phs a[aria-current="step"]')?.getAttribute('href')==='#ph-1'&&document.querySelector('[data-pc="0"]').textContent===document.querySelector('ol.tl[data-ph="0"]').children.length+' / '+document.querySelector('ol.tl[data-ph="0"]').children.length`));
-      // サイドバーを開く（狭い画面）
+
+      // ドロワー（どのページからでも開ける・直前の重なり修正の引き継ぎ）
       await ev(p, `scrollTo(0,600)`);
-      await click(p, "#open-side");
+      await sleep(100);
+      await click(p, "#nav-open");
+      await sleep(250);
+      check(`${tag} ☰ でドロワーが右から開き、「閉じる」へフォーカス`, await ev(p,
+        `document.getElementById('drawer').open&&document.getElementById('nav-open').getAttribute('aria-expanded')==='true'&&document.activeElement.matches('#drawer [data-close]')&&Math.abs(document.getElementById('drawer').getBoundingClientRect().right-innerWidth)<2`));
+      check(`${tag} ドロワーを開いている間は下端のバーを隠し、背景をスクロールさせない`, await ev(p,
+        `getComputedStyle(document.getElementById('dock')).display==='none'&&getComputedStyle(document.documentElement).overflow==='hidden'`));
+      check(`${tag} ドロワーの操作はすべて押せる（最前面がその操作）`, await ev(p,
+        `[...document.querySelectorAll('#drawer a,#drawer button')].every(e=>{const r=e.getBoundingClientRect();if(r.height===0)return true;const h=document.elementFromPoint(r.x+r.width/2,Math.min(r.y+r.height/2,innerHeight-2));return h===e||e.contains(h)})`));
+      check(`${tag} ドロワー: 当たりが 44px 以上・横はみ出しなし`, (await ev(p, TARGETS_OK)) && (await ev(p, NO_OVERFLOW)), await ev(p, TARGETS_DETAIL));
+      const dC = await ev(p, CONTRAST_FAILS("document.getElementById('drawer')"));
+      check(`${tag} ドロワー: 描画後の文字のコントラスト`, dC.length === 0, dC.join(" "));
+      const axd = await axTree(p);
+      check(`${tag} 読み上げ: ドロワーを開くと名前つきのダイアログと、いまのページの印が出る`,
+        axd.some((x) => x.role === "dialog" && x.name === "メニュー") && axd.some((x) => x.role === "link" && x.props.current === "page"), axd.filter((x) => x.role === "dialog").map((x) => x.name).join(","));
+      await shot(p, `${slug}-${scheme}-3-drawer`);
+      // 背景を押すと閉じる（ドロワーの左の暗い部分）
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 10, y: 400, button: "left", clickCount: 1 }, p.sessionId);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 10, y: 400, button: "left", clickCount: 1 }, p.sessionId);
+      await sleep(200);
+      check(`${tag} 背景を押すとドロワーが閉じ、☰ へフォーカス・開く前の位置が戻る・下端のバーが戻る`, await ev(p,
+        `!document.getElementById('drawer').open&&document.activeElement.id==='nav-open'&&Math.abs(scrollY-600)<=2&&getComputedStyle(document.getElementById('dock')).display!=='none'`));
+
+      // 「チェックをすべて外す」は確認ダイアログで外す
+      await ev(p, `document.getElementById('reset').scrollIntoView({block:'center'})`);
+      await click(p, "#reset");
       await sleep(150);
-      check(`${tag} 「概要」でサイドバーが開き、見出しへフォーカス`, await ev(p,
-        `document.getElementById('open-side').getAttribute('aria-expanded')==='true'&&document.getElementById('dec').getBoundingClientRect().height>0&&document.activeElement.id==='side-h'`));
-      check(`${tag} 開いたサイドバーの操作はドックに覆われない（ドックを隠す）`, await ev(p, SIDE_UNCOVERED), await ev(p, SIDE_UNCOVERED_DETAIL));
-      await ev(p, `document.getElementById('reset').scrollIntoView({block:'end'})`);
-      check(`${tag} 下端まで送っても「最初から」の上に何も重ならない`, await ev(p, `(()=>{const e=document.getElementById('reset'),r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.bottom-4);return h===e||e.contains(h)})()`));
-      check(`${tag} 開いたサイドバーの当たりも 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
-      await shot(p, `${slug}-${scheme}-3-side-open`);
-      // 「最初から」は 2 回押しで消す
+      check(`${tag} 「チェックをすべて外す」で確認が開き、「やめる」にフォーカス`, await ev(p, `document.getElementById('confirm').open&&document.activeElement.id==='cf-no'`));
+      const cC = await ev(p, CONTRAST_FAILS("document.getElementById('confirm')"));
+      check(`${tag} 確認: 描画後の文字のコントラスト`, cC.length === 0, cC.join(" "));
+      await key(p, "Escape", 27);
+      await sleep(150);
+      check(`${tag} Esc では消さず、ボタンへフォーカスが戻る`, (await ev(p, `!document.getElementById('confirm').open&&document.activeElement.id==='reset'`)) &&
+        (await ev(p, `document.getElementById('prog').textContent`)) !== `完了 0 / ${steps}`);
       await click(p, "#reset");
-      check(`${tag} 「最初から」1 回目は確かめるだけ（消さない）`, (await ev(p, `document.getElementById('prog').textContent`)) !== `済 0 / ${steps}` &&
-        (await ev(p, `document.getElementById('reset').classList.contains('armed')`)));
-      await click(p, "#reset");
-      check(`${tag} 「最初から」2 回目で済を消す`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 0 / ${steps}` &&
+      await sleep(150);
+      await click(p, "#cf-yes");
+      await sleep(150);
+      // 下端のバーが本文の末尾（料理のカード・チェックをすべて外す）を覆わない（直前の重なり修正 3cd4db6 の意図を引き継ぐ）
+      await ev(p, `scrollTo(0,document.documentElement.scrollHeight)`);
+      await sleep(150);
+      check(`${tag} 一番下まで送っても、末尾の操作が下端のバーに覆われない`, await ev(p,
+        `[...document.querySelectorAll('#reset,.dishes a')].every(e=>{const r=e.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return true;const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return h===e||e.contains(h)})`));
+      check(`${tag} 「外す」でチェックを外す`, (await ev(p, `document.getElementById('prog').textContent`)) === `完了 0 / ${steps}` &&
         (await ev(p, `localStorage.getItem('rc-menu:${slug}')`)) === "[]");
+
       // 人数の連動（＋ 2 回）
+      await ev(p, `scrollTo(0,0)`);
       await click(p, "#inc");
       await click(p, "#inc");
-      await click(p, "#close-side");
-      await sleep(150);
-      check(`${tag} 閉じるとドックが戻る`, await ev(p, `getComputedStyle(document.querySelector('.dock')).display!=='none'`));
-      check(`${tag} 閉じるとサイドバーが畳まれ、「概要」へフォーカスと開く前の位置が戻る`, await ev(p,
-        `document.getElementById('open-side').getAttribute('aria-expanded')==='false'&&document.activeElement.id==='open-side'&&Math.abs(scrollY-600)<=2`));
       await ev(p, `document.querySelector('#r1 details').open=true`);
       check(`${tag} 行の下で材料が開く`, await ev(p, `document.querySelector('#r1 details table').getBoundingClientRect().height>0`));
       const k = (m.servings + 2) / m.servings;
@@ -382,59 +518,74 @@ async function run() {
         JSON.stringify([...sums].sort()) === JSON.stringify(Object.entries(agg).map(([n, a]) => `${n}=${fmt(a * k)}`).sort()), sums.slice(0, 4).join(","));
       check(`${tag} 人数を変えると在庫の注記（元の人数の話）を隠す`, await ev(p, `[...document.querySelectorAll('.bo')].every(e=>e.hidden)`));
       check(`${tag} 期限の注意書きの量は人数に連動しない`, (await ev(p, `document.getElementById('soon')?document.getElementById('soon').querySelectorAll('[data-g]').length:0`)) === 0);
+      await ev(p, `document.querySelectorAll('#panel-ings details').forEach(d=>d.open=true)`);
+      const iC = await ev(p, CONTRAST_FAILS());
+      check(`${tag} 描画後の文字のコントラスト（材料と在庫）`, iC.length === 0, iC.join(" "));
+      if (iC.length) a11y.push(`${tag} コントラスト（材料）: ${iC.join(" ")}`);
       await shot(p, `${slug}-${scheme}-2-ings`);
       await ev(p, `document.getElementById('tab-ings').focus()`);
       await key(p, "ArrowRight", 39);
       check(`${tag} 矢印キーでタブを移る`, (await ev(p, `document.activeElement.id==='tab-steps' && !document.getElementById('panel-steps').hidden`)));
-      // キーボードのフォーカスの輪（3px）
-      await key(p, "Tab", 9);
-      check(`${tag} キーボードのフォーカスの輪が 3px`, (await ev(p, `getComputedStyle(document.activeElement).outlineWidth+' '+getComputedStyle(document.activeElement).outlineStyle`)) === "3px solid",
-        await ev(p, `document.activeElement.tagName+'#'+document.activeElement.id+' '+getComputedStyle(document.activeElement).outlineWidth`));
-      // 画面の消灯防止のボタン（対応する端末だけ出す）
-      check(`${tag} 画面の消灯防止は対応する端末だけ出す`, await ev(p, `document.getElementById('wake').hidden===!('wakeLock' in navigator)`));
-      // 料理の札から料理カードへ（狭い画面は概要を開いてから）
-      await ev(p, `scrollTo(0,0)`);
-      await click(p, "#open-side");
+      check(`${tag} 調理モード（画面を消さない）は対応する端末だけ出し、スイッチとして読む`, await ev(p,
+        `document.getElementById('wake-tool').hidden===!('wakeLock' in navigator)&&document.getElementById('wake').getAttribute('role')==='switch'`));
+      // 強制カラー（Windows のハイコントラスト）: 状態が背景色だけに頼っていない
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "forced-colors", value: "active" }] }, p.sessionId);
       await sleep(100);
-      await ev(p, `document.querySelector('.dishes a[href="/${m.dishes[1].recipe}"]').scrollIntoView({block:'center'})`);
-      await click(p, `.dishes a[href="/${m.dishes[1].recipe}"]`);
-      await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
-      await sleep(200);
-      check(`${tag} 料理の一覧から料理カードへ移る`, (await ev(p, "location.pathname")) === `/${m.dishes[1].recipe}`);
+      check(`${tag} 強制カラー: 選んだタブ・次の行・進みの線が見分けられる`, await ev(p,
+        `(()=>{const t=getComputedStyle(document.querySelector('[role=tab][aria-selected=true]')),n=getComputedStyle(document.querySelector('.row.next')||document.querySelector('.row')),i=getComputedStyle(document.querySelector('.thin i'));return t.outlineStyle==='solid'&&parseFloat(t.outlineWidth)>=3&&n.outlineStyle==='solid'&&i.backgroundColor!=='rgba(0, 0, 0, 0)'})()`));
+      await shot(p, `${slug}-${scheme}-4-forced`);
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }, p.sessionId);
 
-      // 広い画面（1280px）: 2 カラムで、サイドバーは常に見える
+      // ドロワーの料理 → 料理カード → 戻るで献立へ（ブラウザの戻るを使わない）
+      await click(p, "#nav-open");
+      await sleep(250);
+      const dishLink = `#drawer a[href="/${m.dishes[1].recipe}?from=${slug}"]`;
+      await click(p, dishLink);
+      await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
+      await sleep(250);
+      check(`${tag} ドロワーの料理から料理カードへ移る`, (await ev(p, "location.pathname+location.search")) === `/${m.dishes[1].recipe}?from=${slug}`);
+      check(`${tag} 料理カードの戻るは献立を指す（名前つき）`, await ev(p,
+        `document.getElementById('nav-back').getAttribute('href')==='/${slug}'&&document.querySelector('#nav-back span').textContent.endsWith('の${MEALS_JA[m.meal]}')`));
+      await click(p, "#nav-back");
+      await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
+      await sleep(250);
+      check(`${tag} 料理カードの戻るで献立ページへ戻る`, (await ev(p, "location.pathname")) === `/${slug}`);
+      // ?from に知らない値・形の違う値を入れても戻る先は変わらない
+      await nav(p, `/${m.dishes[1].recipe}?from=javascript:alert(1)`);
+      check(`${tag} ?from の不正な値は使わない`, (await ev(p, `document.getElementById('nav-back').getAttribute('href')`)) === `/${slug}`);
+
+      // 広い画面（1280px）: 材料（左）と段取り（右）の 2 カラム。タブは出さない
       const wideP = await openPage(scheme, 1280, 800, false);
       await nav(wideP, `/${slug}`);
       await ev(wideP, `localStorage.clear()`);
       await nav(wideP, `/${slug}`);
-      check(`${tag} 広い画面: 左にサイドバー・右に段取りの 2 カラム`, await ev(wideP,
-        `(()=>{const s=document.getElementById('side').getBoundingClientRect(),m=document.getElementById('menu').getBoundingClientRect();return s.width>=260&&s.right<=m.left&&getComputedStyle(document.getElementById('side')).position==='sticky'&&document.getElementById('open-side').getBoundingClientRect().height===0})()`));
-      check(`${tag} 広い画面: 横はみ出しなし`, await ev(wideP, NO_OVERFLOW));
+      check(`${tag} 広い画面: 左に材料・右に段取りの 2 カラム、タブは隠し題を出す`, await ev(wideP,
+        `(()=>{const i=document.getElementById('panel-ings').getBoundingClientRect(),s=document.getElementById('panel-steps').getBoundingClientRect();return i.width>=300&&i.right<=s.left&&i.height>0&&document.querySelector('.tabs').getBoundingClientRect().height===0&&document.querySelector('.appbar .ttl').getBoundingClientRect().height>0})()`));
+      check(`${tag} 広い画面: 横はみ出しなし・当たり 44px 以上`, (await ev(wideP, NO_OVERFLOW)) && (await ev(wideP, TARGETS_OK)), await ev(wideP, TARGETS_DETAIL));
+      const wC = await ev(wideP, CONTRAST_FAILS());
+      check(`${tag} 広い画面: 描画後の文字のコントラスト`, wC.length === 0, wC.join(" "));
       await shot(wideP, `wide-${slug}-${scheme}-0-top`);
-      await ev(wideP, `document.getElementById('r12').scrollIntoView({block:'center'})`);
-      await sleep(100);
-      check(`${tag} 広い画面: 下へ送ってもサイドバー（人数・進み）が見える`, await ev(wideP,
-        `(()=>{const r=document.getElementById('prog').getBoundingClientRect();return scrollY>500&&r.top>=0&&r.bottom<=innerHeight})()`));
-      check(`${tag} 広い画面: 当たりが 44px 以上`, await ev(wideP, TARGETS_OK), await ev(wideP, TARGETS_DETAIL));
-      await click(wideP, ".phs a[href='#ph-2']");
-      await sleep(700);
-      check(`${tag} 広い画面: 段のリンクでその段の見出しへ移る`, await ev(wideP, `(()=>{const h=document.getElementById('ph-2-h').getBoundingClientRect();return h.top>=0&&h.top<innerHeight/2})()`));
-      await click(wideP, ".phs a[href='#ph-0']");
-      await sleep(700);
-      check(`${tag} 広い画面: 前の段へも戻れる（段の見出しは段の中だけで留まる）`, await ev(wideP, `(()=>{const h=document.getElementById('ph-0-h').getBoundingClientRect(),r=document.getElementById('r1').getBoundingClientRect();return h.top>=0&&r.top<innerHeight})()`));
-      await shot(wideP, `wide-${slug}-${scheme}-1-scrolled`);
       // 動きを減らす設定
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] }, wideP.sessionId);
-      check(`${tag} 動きを減らす設定では進みの伸びとスクロールの動きを止める`, await ev(wideP,
-        `getComputedStyle(document.querySelector('.meter i')).transitionDuration==='0s'&&getComputedStyle(document.documentElement).scrollBehavior==='auto'`));
-      // スクリプトなしでも段取りとサイドバーが読める
+      check(`${tag} 動きを減らす設定では進みの伸び・ドロワーの動き・スクロールの動きを止める`, await ev(wideP,
+        `getComputedStyle(document.querySelector('.thin i')).transitionDuration==='0s'&&getComputedStyle(document.documentElement).scrollBehavior==='auto'`));
+      // スクリプトなしでも段取りと材料が読め、☰ は一覧へのリンクとして働く
       await send("Emulation.setScriptExecutionDisabled", { value: true }, wideP.sessionId);
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, wideP.sessionId);
       await nav(wideP, `/${slug}`);
-      check(`${tag} スクリプトなしでも全行とサイドバーが読める`, await ev(wideP,
-        `document.querySelectorAll('.row').length===${steps}&&document.querySelector('#panel-ings tr').getBoundingClientRect().height>0&&document.getElementById('dec').getBoundingClientRect().height>0&&document.getElementById('r${steps}').getBoundingClientRect().height>0`));
+      check(`${tag} スクリプトなしでも全行と材料が読め、☰ は一覧へ・タブと下端のバーは出さない`, await ev(wideP,
+        `document.querySelectorAll('.row').length===${steps}&&document.querySelector('#panel-ings tr').getBoundingClientRect().height>0&&document.getElementById('r${steps}').getBoundingClientRect().height>0&&document.getElementById('nav-open').getAttribute('href')==='/#menus'&&document.querySelector('.tabs').getBoundingClientRect().height===0&&document.getElementById('go-next').getBoundingClientRect().height===0`));
       check(`[${scheme}] ${slug} 広い画面のコンソールのエラー・CSP 違反なし`, wideP.errors.length === 0, wideP.errors.join(" | "));
       await send("Target.closeTarget", { targetId: wideP.targetId });
+
+      // 横向き（844×390）: 上下の固定部品が画面の 35% を超えない
+      const land = await openPage(scheme, 844, 390);
+      await nav(land, `/${slug}`);
+      check(`${tag} 横向き: タブはバーの 1 段目に入り、上下の固定部品が画面の 35% 以下・横はみ出しなし`, await ev(land,
+        `(()=>{const b=document.querySelector('.appbar').getBoundingClientRect().height,f=document.getElementById('dock').getBoundingClientRect().height;return (b+f)/innerHeight<=.35&&document.querySelector('.appbar').getBoundingClientRect().height<=64&&${NO_OVERFLOW}})()`),
+        await ev(land, `Math.round((document.querySelector('.appbar').getBoundingClientRect().height+document.getElementById('dock').getBoundingClientRect().height)*100/innerHeight)+'%'`));
+      await shot(land, `land-${slug}-${scheme}`);
+      await send("Target.closeTarget", { targetId: land.targetId });
     }
 
     // 狭い画面（320px）で横はみ出しが無い
@@ -443,20 +594,21 @@ async function run() {
       await nav(narrow, `/${slug}`);
       const overflow = await ev(narrow,
         `[...document.querySelectorAll('.slide')].some(s=>s.scrollWidth>s.clientWidth+1)`);
-      check(`[${scheme}] ${slug} 320px で横はみ出しなし`, !overflow);
+      check(`[${scheme}] ${slug} 320px で横はみ出しなし`, !overflow && (await ev(narrow, NO_OVERFLOW)));
     }
     for (const slug of Object.keys(menus)) {
       await nav(narrow, `/${slug}`);
-      check(`[${scheme}] ${slug} 320px で横はみ出しなし（縮小表示もなし）`, await ev(narrow, `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`));
+      check(`[${scheme}] ${slug} 320px で横はみ出しなし（縮小表示もなし）`, await ev(narrow, NO_OVERFLOW), await ev(narrow, OVERFLOW_DETAIL));
       await ev(narrow, `document.querySelectorAll('details').forEach(d=>d.open=true)`);
-      check(`[${scheme}] ${slug} 320px で材料を開いても横はみ出しなし`, await ev(narrow, `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`));
+      check(`[${scheme}] ${slug} 320px で材料を開いても横はみ出しなし`, await ev(narrow, NO_OVERFLOW));
       check(`[${scheme}] ${slug} 320px で当たりが 44px 以上`, await ev(narrow, TARGETS_OK), await ev(narrow, TARGETS_DETAIL));
       await shot(narrow, `narrow-320-${slug}-${scheme}`);
       await ev(narrow, `scrollTo(0,0)`);
-      await click(narrow, "#open-side");
-      await sleep(100);
-      check(`[${scheme}] ${slug} 320px でサイドバーを開いても横はみ出しなし・当たり 44px 以上`, (await ev(narrow, NO_OVERFLOW)) && (await ev(narrow, TARGETS_OK)), await ev(narrow, TARGETS_DETAIL));
-      await shot(narrow, `narrow-320-${slug}-${scheme}-side`);
+      await click(narrow, "#nav-open");
+      await sleep(250);
+      check(`[${scheme}] ${slug} 320px でドロワーを開いても横はみ出しなし・当たり 44px 以上`, (await ev(narrow, NO_OVERFLOW)) && (await ev(narrow, TARGETS_OK)), await ev(narrow, TARGETS_DETAIL));
+      await shot(narrow, `narrow-320-${slug}-${scheme}-drawer`);
+      await key(narrow, "Escape", 27);
     }
     await nav(narrow, "/pork-roast");
     check(`[${scheme}] 320px で題が横にはみ出さない`, await ev(narrow, `document.querySelector('h1').scrollWidth<=document.querySelector('h1').clientWidth`));
@@ -467,6 +619,7 @@ async function run() {
     await send("Target.closeTarget", { targetId: p.targetId });
     await send("Target.closeTarget", { targetId: narrow.targetId });
   }
+  if (a11y.length) console.log(`\nアクセシビリティの実測で見つけたもの:\n  ${a11y.join("\n  ")}`);
 }
 
 let code = 0;

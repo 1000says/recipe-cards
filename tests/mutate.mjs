@@ -1,6 +1,6 @@
 // 変異検証: テストが欠陥を実際に捕まえるかを確かめる。
 // 原本は書き換えず、一時フォルダへ写してから壊し、テストが FAIL になることを見る。
-// 使い方: node tests/mutate.mjs（ブラウザの変異は Chrome が要る）
+// 使い方: node tests/mutate.mjs（ブラウザの変異は Chrome が要る）／node tests/mutate.mjs unit（単体テストの変異だけ）
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,8 +9,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const MUTANTS = [
-  { name: "scroll-snap を外す", file: "src/render.js", from: "scroll-snap-type:x mandatory;", to: "", test: "browser" },
+const ONLY = process.argv[2];
+const MUTANTS_ALL = [
+  { name: "カード: 作り方を番号つきの一覧にしない", file: "src/render.js", from: '<ol class="steps" role="list">', to: '<div class="steps">', test: "unit" },
+  { name: "カード: スクリプトなしで ± を隠さない", file: "src/render.js", from: "<noscript><style>.scale button{display:none}</style></noscript>", to: "", test: "unit" },
+  { name: "カード: パンくずを出さない", file: "src/render.js", from: "${crumbs}", to: "", test: "unit" },
+  { name: "ナビ: 中のリンクでドロワーを閉じない", file: "src/nav.js", from: "else if(e.target.closest('a'))dw.close()", to: "", test: "unit" },
+  { name: "献立: 画面より高い行を完了にできない", file: "src/menu.js", from: "return b.height>B-T&&", to: "return false&&b.height>B-T&&", test: "unit" },
+  { name: "ナビ: 戻る操作（bfcache）で閉じない", file: "src/nav.js", from: "addEventListener('pageshow'", to: "addEventListener('pageshow-x'", test: "unit" },
+  { name: "ナビ: 開いても「閉じる」へフォーカスしない", file: "src/nav.js", from: "dw.querySelector('[data-close]').focus()", to: "void 0", test: "unit" },
+  { name: "献立: ドロワー中に下端のバーを隠さない", file: "src/menu.js", from: "html.lock .dock{display:none}", to: "", test: "unit" },
+  { name: "DESIGN.md の色を CSS とずらす", file: "DESIGN.md", from: 'dish-2: "#6e5100"', to: 'dish-2: "#6e5101"', test: "unit" },
   { name: "人数連動の丸めを変える", file: "src/render.js", from: "Math.round(b*serv/base*10)/10", to: "Math.round(b*serv/base)", test: "browser" },
   { name: "人数連動を止める", file: "src/render.js", from: "e.textContent=Math.round", to: "void Math.round", test: "browser" },
   { name: "ダークの背景を消す", file: "src/render.js", from: "--bg:#17140f;", to: "", test: "browser" },
@@ -28,12 +37,13 @@ const MUTANTS = [
   { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
 ];
+const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;
 
 let survived = 0;
 for (const m of MUTANTS) {
   const dir = mkdtempSync(join(tmpdir(), "rc-mut-"));
   try {
-    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json"]) {
+    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json", "DESIGN.md"]) {
       cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (s) => !s.includes("screens") });
     }
     const f = join(dir, m.file);
