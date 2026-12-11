@@ -199,10 +199,10 @@ test("材料の合算と在庫の期限の印", () => {
   assert.deepEqual(expiryLabel("2026-12-11", "2026-12-10"), { text: "期限切れ（1日前）", soon: true });
   assert.equal(expiryLabel("2026-12-11", undefined), null);
   const html = PAGES[MENU];
-  assert.match(html, /期限が近い在庫を使います：<b>真あじフィレ<\/b> 280g（2人分・期限 今日）/);
+  assert.match(html, /期限が近い在庫を使います<\/h3><ul><li><b>真あじフィレ<\/b> 280g（2人分・期限 今日）/);
   // 材料と在庫の表: 期限の印がある材料が先頭・調味料と油は畳む
   const ings = html.slice(html.indexOf('id="panel-ings"'));
-  assert.match(ings, /<table><tr><td>真あじフィレ<span class="exp">期限 今日<\/span>/);
+  assert.match(ings, /<table><tr><td>真あじフィレ<span class="exp"><svg[^>]*>.*?<\/svg>期限 今日<\/span>/);
   const folded = ings.slice(ings.indexOf('<summary class="sub">'));
   for (const n of ["塩", "黒こしょう", "オリーブオイル", "レモン汁"]) assert.ok(folded.includes(`<td>${n}<`), n);
   assert.ok(!folded.includes("<td>エシャロット<"));
@@ -298,4 +298,49 @@ test("今日の献立の仕上げは豚を最後に盛る（焼きたてを出�
   const last = fin[fin.length - 1];
   assert.equal(last.dish, "pork-apple-rosemary");
   assert.equal(last.step, 6);
+});
+
+// ---- 標準（docs/menu-pages.md §9）: 面ごとのコントラスト ------------------------
+/** color-mix(in srgb, a p, b) と同じ計算（sRGB の値を線形に混ぜる）。 */
+function mix(a, b, p) {
+  const ch = (h, i) => parseInt(h.slice(i, i + 2), 16);
+  return `#${[1, 3, 5].map((i) => Math.round(ch(a, i) * p + ch(b, i) * (1 - p)).toString(16).padStart(2, "0")).join("")}`;
+}
+test("標準: 札・次の行・選んだタブ・操作部品の縁・フォーカスが両テーマの面で基準を満たす", () => {
+  const html = PAGES[MENU];
+  const [tl, td, ml, md] = [...html.matchAll(/:root\{([^}]*)\}/g)].map((m) => Object.fromEntries([...m[1].matchAll(/--([\w-]+):(#[0-9a-f]{6})/g)].map((x) => [x[1], x[2]])));
+  // CSS が実際にその面を使っているか（値だけ合っていて別の面に置かれる、を防ぐ）
+  assert.match(html, /\.tag\{[^}]*background:color-mix\(in srgb,currentColor 10%,var\(--card\)\)/);
+  assert.match(html, /\.row\.next\{[^}]*background:var\(--next\)/);
+  assert.match(html, /\.tabs button\[aria-selected="true"\]\{background:var\(--accent-ink\);color:var\(--card\)/);
+  assert.match(html, /\.chk input\{[^}]*border:2px solid var\(--ctl\)/);
+  assert.match(html, /outline:3px solid var\(--focus\)/);
+  for (const [name, t, mm] of [["light", tl, ml], ["dark", td, md]]) {
+    for (const k of ["d0", "d1", "d2", "d3"]) {
+      const face = mix(mm[k], t.card, 0.1);
+      assert.ok(contrast(mm[k], face) >= 4.5, `${name} 札 ${k} の文字（札の面 ${face}）${contrast(mm[k], face).toFixed(2)}`);
+    }
+    for (const fg of [t.ink, t.sub]) assert.ok(contrast(fg, mm.next) >= 4.5, `${name} 次の行の文字 ${contrast(fg, mm.next).toFixed(2)}`);
+    assert.ok(contrast(t.card, t["accent-ink"]) >= 4.5, `${name} 塗りのボタン・選んだタブの文字`);
+    assert.ok(contrast(t.sub, mm.done) >= 4.5, `${name} タブの溝の上の文字`);
+    for (const bg of [t.bg, t.card, mm.next]) {
+      assert.ok(contrast(t.ctl, bg) >= 3, `${name} チェックの縁（3:1）on ${bg}`);
+      assert.ok(contrast(t.focus, bg) >= 3, `${name} フォーカスの輪（3:1）on ${bg}`);
+      assert.ok(contrast(t["accent-ink"], bg) >= 3, `${name} 次の行の枠（3:1）on ${bg}`);
+    }
+    assert.ok(contrast(mm.soon, t.card) >= 4.5, `${name} 期限の注意`);
+  }
+});
+
+test("標準: ランドマーク・見出し・スクリプトなしでも読める", () => {
+  const html = PAGES[MENU];
+  for (const re of [/<header class="hd">/, /<aside id="side" aria-labelledby="side-h">/, /<main id="menu" /, /<nav class="panel" aria-labelledby="h-dish">/, /<h1>/, /<noscript><style>#panel-ings\{display:block!important\}#side\{display:flex!important\}#side>:not\(\.reset\)\{display:block!important\}/]) assert.match(html, re);
+  assert.equal((html.match(/<main\b/g) ?? []).length, 1);
+  assert.equal((html.match(/aria-live=/g) ?? []).length, 2, "読み上げの通知は人数と進み（#live）の 2 か所だけ");
+  // 料理カードも共通部品（フォーカスの輪・ステッパー・動きを減らす）を持つ
+  for (const s of ["pork-roast", MENU]) {
+    assert.match(PAGES[s], /outline:3px solid var\(--focus\)/);
+    assert.match(PAGES[s], /prefers-reduced-motion: reduce\)\{\*,\*::before,\*::after\{transition:none!important/);
+  }
+  assert.match(INDEX, /outline:3px solid var\(--focus\)/);
 });

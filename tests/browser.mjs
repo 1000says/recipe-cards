@@ -102,7 +102,7 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
-async function openPage(scheme, width = 390, height = 844) {
+async function openPage(scheme, width = 390, height = 844, mobile = true) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const errors = [];
@@ -118,7 +118,7 @@ async function openPage(scheme, width = 390, height = 844) {
   await send("Fetch.enable", { patterns: [{ urlPattern: `${ORIGIN}/*` }] }, sessionId);
   await send(
     "Emulation.setDeviceMetricsOverride",
-    { width, height, deviceScaleFactor: 2, mobile: true },
+    { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile },
     sessionId,
   );
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, sessionId);
@@ -168,6 +168,15 @@ async function click(p, selector) {
     await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 }, p.sessionId);
   }
 }
+async function key(p, k, code) {
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: code }, p.sessionId);
+}
+const NO_OVERFLOW = `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`;
+const OVERFLOW_DETAIL = `'scale='+visualViewport.scale+' sw='+document.documentElement.scrollWidth+' cw='+document.documentElement.clientWidth+' '+[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,4).map(e=>e.tagName+'.'+e.className+'='+Math.round(e.getBoundingClientRect().right)).join(' ')`;
+// 見えている操作部品の当たり（チェックは label の大きさ）。インラインのリンクは対象外（献立ページには無い）
+const TARGETS = `[...document.querySelectorAll('button,a,summary,.chk')].filter(e=>!e.closest('.chk')||e.matches('.chk')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'}).filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44})`;
+const TARGETS_OK = `${TARGETS}.length===0`;
+const TARGETS_DETAIL = `${TARGETS}.slice(0,5).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height)).join(' ')`;
 const curIdx = `Math.round(deck.scrollLeft/deck.clientWidth)`;
 const onDot = `[...document.querySelectorAll('.dot')].findIndex(d=>d.classList.contains('on'))`;
 
@@ -175,7 +184,7 @@ const onDot = `[...document.querySelectorAll('.dot')].findIndex(d=>d.classList.c
 async function run() {
   mkdirSync(SCREENS, { recursive: true });
   const fmt = (v) => `${Math.round(v * 10) / 10}g`;
-  const BG = { light: "rgb(255, 250, 244)", dark: "rgb(23, 20, 15)" };
+  const BG = { light: "rgb(246, 242, 236)", dark: "rgb(23, 20, 15)" };
 
   for (const scheme of ["light", "dark"]) {
     const p = await openPage(scheme);
@@ -262,7 +271,7 @@ async function run() {
       await shot(p, `${slug}-${scheme}-3-step1`);
     }
 
-    // 献立ページ（docs/menu-pages.md）
+    // 献立ページ（docs/menu-pages.md §2・§9 の標準）
     for (const [slug, m] of Object.entries(menus)) {
       const tag = `[${scheme}] ${slug}`;
       await nav(p, `/${slug}`);
@@ -270,24 +279,35 @@ async function run() {
       await nav(p, `/${slug}`);
       const steps = m.dishes.reduce((a, d) => a + recipes[d.recipe].prep.length + recipes[d.recipe].steps.length, 0);
       check(`${tag} 背景色（${scheme}）`, (await ev(p, `getComputedStyle(document.body).backgroundColor`)) === BG[scheme]);
-      check(`${tag} 横はみ出し・縮小表示なし`, await ev(p, `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`),
-        await ev(p, `'scale='+visualViewport.scale+' sw='+document.documentElement.scrollWidth+' cw='+document.documentElement.clientWidth+' '+[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+1).slice(0,4).map(e=>e.tagName+'.'+e.className+'='+Math.round(e.getBoundingClientRect().right)).join(' ')`));
+      check(`${tag} 横はみ出し・縮小表示なし`, await ev(p, NO_OVERFLOW), await ev(p, OVERFLOW_DETAIL));
       check(`${tag} 料理 ${m.dishes.length} 品の一覧とリンク`, JSON.stringify(await ev(p, `[...document.querySelectorAll('.dishes a')].map(a=>a.getAttribute('href'))`)) ===
         JSON.stringify(m.dishes.map((d) => `/${d.recipe}`)));
+      check(`${tag} ランドマーク（header・aside・main・nav）と名前`, await ev(p,
+        `!!document.querySelector('header')&&document.querySelector('aside').getAttribute('aria-labelledby')==='side-h'&&document.querySelectorAll('main').length===1&&!!document.querySelector('nav[aria-labelledby]')`));
       check(`${tag} 段取りが既定で開き、材料のタブは閉じている`,
         (await ev(p, `!document.getElementById('panel-steps').hidden && document.getElementById('panel-ings').hidden && document.getElementById('tab-steps').getAttribute('aria-selected')==='true'`)));
       check(`${tag} 段取りの行 ${steps}・最初の行が「次」`,
         (await ev(p, `document.querySelectorAll('.row').length`)) === steps && (await ev(p, `document.querySelector('.row').classList.contains('next')`)));
-      check(`${tag} 期限が近い在庫の表示`, (await ev(p, `!!document.getElementById('soon') && document.getElementById('soon').textContent.includes('期限 今日')`)) ===
+      check(`${tag} 期限が近い在庫の表示（狭い画面でも畳まない）`, (await ev(p, `!!document.getElementById('soon') && document.getElementById('soon').textContent.includes('期限 今日') && document.getElementById('soon').getBoundingClientRect().height>0`)) ===
         (m.stock ?? []).some((x) => x.expires_on === m.date));
+      check(`${tag} 狭い画面: サイドバーは畳まれ、最初の画面に段取りの 1 行目が出る`, await ev(p,
+        `document.getElementById('open-side').getAttribute('aria-expanded')==='false'&&document.getElementById('dec').getBoundingClientRect().height===0&&document.getElementById('r1').getBoundingClientRect().top<innerHeight`));
+      check(`${tag} 段の現在地（いま）が下準備`, await ev(p, `document.querySelector('.phs a[aria-current="step"]')?.getAttribute('href')==='#ph-0'`));
+      check(`${tag} 当たりが 44px 以上（見えている操作部品すべて）`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
       await shot(p, `${slug}-${scheme}-0-top`);
-      // チェック → 次の行へ・進み・保存・最初から
+      // チェック → 次の行へ・進み・保存
       await ev(p, `document.getElementById('r1').scrollIntoView({block:'center'})`);
       await click(p, "#r1 .chk input");
       await sleep(100);
-      check(`${tag} チェックで済になり「次」が 2 行目へ`,
+      check(`${tag} チェックで済になり「次」が 2 行目へ・上端の進みも更新`,
         (await ev(p, `document.getElementById('r1').classList.contains('done') && document.getElementById('r2').classList.contains('next')`)) &&
-        (await ev(p, `document.getElementById('prog').textContent`)) === `済 1 / ${steps}`);
+        (await ev(p, `document.getElementById('prog').textContent`)) === `済 1 / ${steps}` && (await ev(p, `document.getElementById('mini-cnt').textContent`)) === `1/${steps}` &&
+        (await ev(p, `document.getElementById('pm').getAttribute('aria-valuenow')`)) === "1");
+      check(`${tag} 済の通知を読み上げ領域へ書く`, (await ev(p, `document.getElementById('live').textContent`)).startsWith(`済 1 / ${steps}。次は 2 番`));
+      await click(p, "#r1 .chk input");
+      await sleep(100);
+      check(`${tag} 済の行をもう一度押すと戻る（誤タップの取り消し）`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 0 / ${steps}`);
+      await click(p, "#r1 .chk input");
       await ev(p, `document.getElementById('r2').scrollIntoView({block:'center'})`);
       await click(p, "#r2 .chk input");
       await sleep(100);
@@ -295,18 +315,44 @@ async function run() {
       await nav(p, `/${slug}`);
       check(`${tag} 済は読み込み直しても残る`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 2 / ${steps}` &&
         (await ev(p, `document.getElementById('r3').classList.contains('next')`)), `${saved} ${await ev(p, `document.getElementById('prog').textContent`)}`);
-      check(`${tag} 読み込み直すと「次」の行まで送る`, await ev(p, `(()=>{const r=document.getElementById('r3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()`));
+      check(`${tag} 読み込み直すと「次」の行まで送る（上端のバーに隠れない）`, await ev(p, `(()=>{const r=document.getElementById('r3').getBoundingClientRect(),b=document.querySelector('.bar').getBoundingClientRect();return r.top>=b.bottom&&r.bottom<=innerHeight})()`));
       await shot(p, `${slug}-${scheme}-1-steps`);
+      // 下端の「次の行へ」
       await ev(p, `scrollTo(0,0)`);
+      await click(p, "#go-next");
+      await sleep(700);
+      check(`${tag} 下端の「次の行へ」で次の行へ移り、チェックにフォーカス`, await ev(p,
+        `(()=>{const r=document.getElementById('r3').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.activeElement===document.querySelector('#r3 input')})()`));
+      // 段の完了で現在地が移る（下準備の全行を済にして読み込み直す）
+      const ph0 = await ev(p, `JSON.stringify([...document.querySelectorAll('ol.tl[data-ph="0"] .row')].map(r=>r.dataset.i))`);
+      await ev(p, `localStorage.setItem('rc-menu:${slug}',${JSON.stringify(ph0)})`);
+      await nav(p, `/${slug}`);
+      check(`${tag} 段を終えると現在地が次の段へ・段の済 n/m`, await ev(p,
+        `document.querySelector('.phs a[aria-current="step"]')?.getAttribute('href')==='#ph-1'&&document.querySelector('[data-pc="0"]').textContent===document.querySelector('ol.tl[data-ph="0"]').children.length+' / '+document.querySelector('ol.tl[data-ph="0"]').children.length`));
+      // サイドバーを開く（狭い画面）
+      await ev(p, `scrollTo(0,600)`);
+      await click(p, "#open-side");
+      await sleep(150);
+      check(`${tag} 「概要」でサイドバーが開き、見出しへフォーカス`, await ev(p,
+        `document.getElementById('open-side').getAttribute('aria-expanded')==='true'&&document.getElementById('dec').getBoundingClientRect().height>0&&document.activeElement.id==='side-h'`));
+      check(`${tag} 開いたサイドバーの当たりも 44px 以上`, await ev(p, TARGETS_OK), await ev(p, TARGETS_DETAIL));
+      await shot(p, `${slug}-${scheme}-3-side-open`);
+      // 「最初から」は 2 回押しで消す
       await click(p, "#reset");
-      check(`${tag} 「最初から」で済を消す`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 0 / ${steps}` &&
+      check(`${tag} 「最初から」1 回目は確かめるだけ（消さない）`, (await ev(p, `document.getElementById('prog').textContent`)) !== `済 0 / ${steps}` &&
+        (await ev(p, `document.getElementById('reset').classList.contains('armed')`)));
+      await click(p, "#reset");
+      check(`${tag} 「最初から」2 回目で済を消す`, (await ev(p, `document.getElementById('prog').textContent`)) === `済 0 / ${steps}` &&
         (await ev(p, `localStorage.getItem('rc-menu:${slug}')`)) === "[]");
-      // 行の下の材料（人数を反映）
-      await ev(p, `document.querySelector('#r1 details').open=true`);
-      check(`${tag} 行の下で材料が開く`, await ev(p, `document.querySelector('#r1 details table').getBoundingClientRect().height>0`));
       // 人数の連動（＋ 2 回）
       await click(p, "#inc");
       await click(p, "#inc");
+      await click(p, "#close-side");
+      await sleep(150);
+      check(`${tag} 閉じるとサイドバーが畳まれ、「概要」へフォーカスと開く前の位置が戻る`, await ev(p,
+        `document.getElementById('open-side').getAttribute('aria-expanded')==='false'&&document.activeElement.id==='open-side'&&Math.abs(scrollY-600)<=2`));
+      await ev(p, `document.querySelector('#r1 details').open=true`);
+      check(`${tag} 行の下で材料が開く`, await ev(p, `document.querySelector('#r1 details table').getBoundingClientRect().height>0`));
       const k = (m.servings + 2) / m.servings;
       const r1dish = recipes[(await ev(p, `document.getElementById('r1').dataset.i`)).split(":")[0]];
       const got = await ev(p, `[...document.querySelectorAll('#r1 details [data-g]')].map(e=>e.textContent)`);
@@ -314,6 +360,7 @@ async function run() {
         JSON.stringify(got) === JSON.stringify(r1dish.ingredients.map((i) => fmt(((i.amount * m.servings) / r1dish.servings) * k))), got.join(","));
       check(`${tag} 人数の表示が全部そろう`, (await ev(p, `[...document.querySelectorAll('.sv')].every(e=>e.textContent==='${m.servings + 2}人分')`)));
       // タブ: 材料と在庫
+      await ev(p, `scrollTo(0,0)`);
       await click(p, "#tab-ings");
       check(`${tag} 材料と在庫のタブに切り替わる`,
         (await ev(p, `document.getElementById('panel-steps').hidden && !document.getElementById('panel-ings').hidden && document.getElementById('tab-ings').getAttribute('aria-selected')==='true'`)));
@@ -329,14 +376,57 @@ async function run() {
       check(`${tag} 期限の注意書きの量は人数に連動しない`, (await ev(p, `document.getElementById('soon')?document.getElementById('soon').querySelectorAll('[data-g]').length:0`)) === 0);
       await shot(p, `${slug}-${scheme}-2-ings`);
       await ev(p, `document.getElementById('tab-ings').focus()`);
-      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }, p.sessionId);
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 }, p.sessionId);
+      await key(p, "ArrowRight", 39);
       check(`${tag} 矢印キーでタブを移る`, (await ev(p, `document.activeElement.id==='tab-steps' && !document.getElementById('panel-steps').hidden`)));
-      // 料理の札から料理カードへ
+      // キーボードのフォーカスの輪（3px）
+      await key(p, "Tab", 9);
+      check(`${tag} キーボードのフォーカスの輪が 3px`, (await ev(p, `getComputedStyle(document.activeElement).outlineWidth+' '+getComputedStyle(document.activeElement).outlineStyle`)) === "3px solid",
+        await ev(p, `document.activeElement.tagName+'#'+document.activeElement.id+' '+getComputedStyle(document.activeElement).outlineWidth`));
+      // 画面の消灯防止のボタン（対応する端末だけ出す）
+      check(`${tag} 画面の消灯防止は対応する端末だけ出す`, await ev(p, `document.getElementById('wake').hidden===!('wakeLock' in navigator)`));
+      // 料理の札から料理カードへ（狭い画面は概要を開いてから）
+      await ev(p, `scrollTo(0,0)`);
+      await click(p, "#open-side");
+      await sleep(100);
+      await ev(p, `document.querySelector('.dishes a[href="/${m.dishes[1].recipe}"]').scrollIntoView({block:'center'})`);
       await click(p, `.dishes a[href="/${m.dishes[1].recipe}"]`);
       await waitEvent("Page.loadEventFired", p.sessionId).catch(() => {});
       await sleep(200);
       check(`${tag} 料理の一覧から料理カードへ移る`, (await ev(p, "location.pathname")) === `/${m.dishes[1].recipe}`);
+
+      // 広い画面（1280px）: 2 カラムで、サイドバーは常に見える
+      const wideP = await openPage(scheme, 1280, 800, false);
+      await nav(wideP, `/${slug}`);
+      await ev(wideP, `localStorage.clear()`);
+      await nav(wideP, `/${slug}`);
+      check(`${tag} 広い画面: 左にサイドバー・右に段取りの 2 カラム`, await ev(wideP,
+        `(()=>{const s=document.getElementById('side').getBoundingClientRect(),m=document.getElementById('menu').getBoundingClientRect();return s.width>=260&&s.right<=m.left&&getComputedStyle(document.getElementById('side')).position==='sticky'&&document.getElementById('open-side').getBoundingClientRect().height===0})()`));
+      check(`${tag} 広い画面: 横はみ出しなし`, await ev(wideP, NO_OVERFLOW));
+      await shot(wideP, `wide-${slug}-${scheme}-0-top`);
+      await ev(wideP, `document.getElementById('r12').scrollIntoView({block:'center'})`);
+      await sleep(100);
+      check(`${tag} 広い画面: 下へ送ってもサイドバー（人数・進み）が見える`, await ev(wideP,
+        `(()=>{const r=document.getElementById('prog').getBoundingClientRect();return scrollY>500&&r.top>=0&&r.bottom<=innerHeight})()`));
+      check(`${tag} 広い画面: 当たりが 44px 以上`, await ev(wideP, TARGETS_OK), await ev(wideP, TARGETS_DETAIL));
+      await click(wideP, ".phs a[href='#ph-2']");
+      await sleep(700);
+      check(`${tag} 広い画面: 段のリンクでその段の見出しへ移る`, await ev(wideP, `(()=>{const h=document.getElementById('ph-2-h').getBoundingClientRect();return h.top>=0&&h.top<innerHeight/2})()`));
+      await click(wideP, ".phs a[href='#ph-0']");
+      await sleep(700);
+      check(`${tag} 広い画面: 前の段へも戻れる（段の見出しは段の中だけで留まる）`, await ev(wideP, `(()=>{const h=document.getElementById('ph-0-h').getBoundingClientRect(),r=document.getElementById('r1').getBoundingClientRect();return h.top>=0&&r.top<innerHeight})()`));
+      await shot(wideP, `wide-${slug}-${scheme}-1-scrolled`);
+      // 動きを減らす設定
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] }, wideP.sessionId);
+      check(`${tag} 動きを減らす設定では進みの伸びとスクロールの動きを止める`, await ev(wideP,
+        `getComputedStyle(document.querySelector('.meter i')).transitionDuration==='0s'&&getComputedStyle(document.documentElement).scrollBehavior==='auto'`));
+      // スクリプトなしでも段取りとサイドバーが読める
+      await send("Emulation.setScriptExecutionDisabled", { value: true }, wideP.sessionId);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, wideP.sessionId);
+      await nav(wideP, `/${slug}`);
+      check(`${tag} スクリプトなしでも全行とサイドバーが読める`, await ev(wideP,
+        `document.querySelectorAll('.row').length===${steps}&&document.querySelector('#panel-ings tr').getBoundingClientRect().height>0&&document.getElementById('dec').getBoundingClientRect().height>0&&document.getElementById('r${steps}').getBoundingClientRect().height>0`));
+      check(`[${scheme}] ${slug} 広い画面のコンソールのエラー・CSP 違反なし`, wideP.errors.length === 0, wideP.errors.join(" | "));
+      await send("Target.closeTarget", { targetId: wideP.targetId });
     }
 
     // 狭い画面（320px）で横はみ出しが無い
@@ -352,7 +442,13 @@ async function run() {
       check(`[${scheme}] ${slug} 320px で横はみ出しなし（縮小表示もなし）`, await ev(narrow, `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`));
       await ev(narrow, `document.querySelectorAll('details').forEach(d=>d.open=true)`);
       check(`[${scheme}] ${slug} 320px で材料を開いても横はみ出しなし`, await ev(narrow, `(visualViewport.scale===1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth)`));
+      check(`[${scheme}] ${slug} 320px で当たりが 44px 以上`, await ev(narrow, TARGETS_OK), await ev(narrow, TARGETS_DETAIL));
       await shot(narrow, `narrow-320-${slug}-${scheme}`);
+      await ev(narrow, `scrollTo(0,0)`);
+      await click(narrow, "#open-side");
+      await sleep(100);
+      check(`[${scheme}] ${slug} 320px でサイドバーを開いても横はみ出しなし・当たり 44px 以上`, (await ev(narrow, NO_OVERFLOW)) && (await ev(narrow, TARGETS_OK)), await ev(narrow, TARGETS_DETAIL));
+      await shot(narrow, `narrow-320-${slug}-${scheme}-side`);
     }
     await nav(narrow, "/pork-roast");
     check(`[${scheme}] 320px で題が横にはみ出さない`, await ev(narrow, `document.querySelector('h1').scrollWidth<=document.querySelector('h1').clientWidth`));

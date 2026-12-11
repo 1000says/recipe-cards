@@ -75,18 +75,27 @@ export function validateRecipe(r) {
   return errs;
 }
 
+// 全ページ共通の部品（docs/menu-pages.md §9 の標準）。色・寸法はここの変数だけを使い、ページ側に値を直書きしない。
+// ライトは反転ではなく、白い面と線で区切る（影は補助）。ダークは面の明度差で区切る。
 export const THEME_CSS = `
-:root{--bg:#fffaf4;--ink:#26221e;--sub:#6b6359;--accent:#b08968;--accent-ink:#8a6142;--card:#ffffff;--line:#e8ded2}
-@media (prefers-color-scheme: dark){:root{--bg:#17140f;--ink:#f2ead9;--sub:#a89c8a;--accent:#b08968;--accent-ink:#c9a27f;--card:#221e17;--line:#3a332a}}
+:root{--bg:#f6f2ec;--ink:#231f1b;--sub:#5c544a;--accent:#a87f5d;--accent-ink:#7f5535;--card:#ffffff;--line:#d9cebf;--ctl:#5c544a;--focus:#7f5535;--raise:0 1px 2px rgba(60,40,20,.07)}
+@media (prefers-color-scheme: dark){:root{--bg:#17140f;--ink:#f2ead9;--sub:#a89c8a;--accent:#b08968;--accent-ink:#c9a27f;--card:#221e17;--line:#3a332a;--ctl:#a89c8a;--focus:#c9a27f;--raise:none}}
 *{box-sizing:border-box;font-family:-apple-system,"Hiragino Sans","Noto Sans CJK JP",sans-serif}
-html,body{margin:0;background:var(--bg);color:var(--ink)}`;
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.kicker{color:var(--accent-ink);font-size:13px;font-weight:700;letter-spacing:.12em}
+.scale{display:flex;align-items:center;gap:10px}
+.scale button{width:44px;height:44px;flex:none;border-radius:50%;border:1.5px solid var(--accent-ink);background:var(--card);color:var(--accent-ink);font-size:22px;line-height:1;cursor:pointer;touch-action:manipulation}
+.scale .val{font-size:17px;font-weight:700;min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
+button[aria-disabled="true"]{opacity:.4;cursor:default}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}`;
 
 const CARD_CSS = `${THEME_CSS}
 html,body{height:100%}
 .deck{display:flex;height:100dvh;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .deck::-webkit-scrollbar{display:none}
 .slide{min-width:100%;height:100%;scroll-snap-align:start;padding:28px 24px 112px;overflow-y:auto;display:flex;flex-direction:column}
-.kicker{color:var(--accent-ink);font-size:13px;font-weight:700;letter-spacing:.12em}
 h1{font-size:clamp(26px,8.2vw,30px);line-height:1.3;margin:10px 0 8px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-spacing-trim:trim-start}
 .meta{color:var(--sub);font-size:14px;line-height:1.7}
 .badge{display:inline-block;border:1px solid var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 12px;font-size:13px;margin:14px 6px 0 0}
@@ -94,22 +103,17 @@ h2{font-size:21px;margin:6px 0 14px}
 table{width:100%;border-collapse:collapse;font-size:16px}
 td{padding:9px 2px;border-bottom:1px solid var(--line)}
 td.g{text-align:right;font-weight:600;white-space:nowrap}
+.deck .scale{margin-top:22px;gap:14px}
 ul,ol{font-size:16.5px;line-height:1.85;padding-left:22px;margin:4px 0}
 .stepnum{font-size:64px;font-weight:800;color:var(--accent);line-height:1;margin-top:8px}
 .steptext{font-size:clamp(20px,5.8vw,24px);line-height:1.8;margin-top:18px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;text-spacing-trim:trim-start}
-.point{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:15.5px;line-height:1.8}
-.scale{display:flex;align-items:center;gap:14px;margin-top:22px}
-.scale button{width:44px;height:44px;border-radius:50%;border:1px solid var(--accent);background:transparent;color:var(--accent-ink);font-size:22px;cursor:pointer}
-.scale .val{font-size:17px;font-weight:700;min-width:4.5em;text-align:center}
+.point{background:var(--card);border:1px solid var(--line);box-shadow:var(--raise);border-radius:14px;padding:16px;font-size:15.5px;line-height:1.8}
 .dots{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:7px;pointer-events:none}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--line);transition:width .2s}
 .dot.on{background:var(--accent);width:18px;border-radius:4px}
 .nav{position:fixed;bottom:44px;right:16px;display:flex;gap:8px}
-.nav button{border:1px solid var(--accent);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;min-height:44px;cursor:pointer}
-button[aria-disabled="true"]{opacity:.4;cursor:default}
-button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion: reduce){.dot{transition:none}}`;
+.nav button{border:1.5px solid var(--accent-ink);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;min-height:44px;cursor:pointer}
+`;
 
 // 元の実装と同じ挙動（スワイプ・ドット・前へ/次へ・人数連動）。innerWidth ではなく
 // デッキ自身の幅で位置を出し、矢印キーでも移動できるようにした。端のボタンは disabled に
@@ -206,9 +210,8 @@ h2{font-size:16px;color:var(--sub);margin:22px 0 10px}
 .menus{margin-bottom:6px}
 p{color:var(--sub);font-size:14px;line-height:1.7;margin:0 0 18px}
 ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-a{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 36px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-decoration:none}
+a{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 36px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--raise);color:var(--ink);text-decoration:none;min-height:44px}
 a:active{border-color:var(--accent)}
-a:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .k{color:var(--accent-ink);font-size:12px;font-weight:700;letter-spacing:.1em}
 .t{font-size:17px;font-weight:700;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .m{color:var(--sub);font-size:13px}
