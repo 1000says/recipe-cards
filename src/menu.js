@@ -3,7 +3,8 @@
 // ビルド時（Node）だけで使う。Worker は生成物しか読まない。
 
 import { createHash } from "node:crypto";
-import { NAV_JS, renderAppbar, renderCrumbs, renderDrawer, renderWakeTool } from "./nav.js";
+import { LOOK_CSS } from "./look.js";
+import { NAV_JS, renderAppbar, renderCrumbs, renderWakeTool } from "./nav.js";
 import { esc, formatAmount, phrase, THEME_CSS } from "./render.js";
 
 export const MEALS = { breakfast: "朝食", lunch: "昼食", dinner: "夕食" };
@@ -200,8 +201,8 @@ function course(r) {
 }
 
 const MENU_CSS = `${THEME_CSS}
-:root{--d0:#7d3c8c;--d1:#1f5f8b;--d2:#6e5100;--d3:#2f6b3a;--soon:#a3361f;--done:#efe8de;--next:#fff6ec;--bar-h:60px}
-@media (prefers-color-scheme: dark){:root{--d0:#d9a7e8;--d1:#8cc4ec;--d2:#e3c25a;--d3:#93d39f;--soon:#ffab91;--done:#1c1913;--next:#30271c}}
+:root{--d0:#7d3c8c;--d1:#1f5f8b;--d2:#6e5100;--d3:#2f6b3a;--soon:#a3361f;--done:#f2ede6;--next:#fff3e2;--bar-h:60px}
+@media (prefers-color-scheme: dark){:root{--d0:#d9a7e8;--d1:#8cc4ec;--d2:#e3c25a;--d3:#93d39f;--soon:#ffab91;--done:#191612;--next:#33291c}}
 html{scroll-padding-top:calc(var(--bar-h) + 8px);scroll-padding-bottom:96px}
 body{line-height:1.7}
 .segs{position:relative;padding:0 max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
@@ -276,12 +277,12 @@ summary.sub{margin-top:8px}
 html.lock .dock{display:none}
 @media (forced-colors: active){.tabs button[aria-selected="true"]{outline:3px solid CanvasText;outline-offset:-3px}.thin i{background:CanvasText;forced-color-adjust:none}.row.next{outline:2px solid CanvasText}.dock{border-top:1px solid CanvasText}}
 @media (max-width:359.98px){.tabs .ico{display:none}.tabs button{font-size:.9rem}.dock .dc{display:none}}
-@media (min-width:600px), (max-height:500px) and (min-width:480px){.appbar{display:flex;align-items:center;min-height:56px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}.appbar .bar{display:contents}.appbar .ttl{flex:1;min-width:0;order:1}.segs{order:2;flex:0 1 440px;padding:4px 8px}.tabs{margin:0}#nav-open{order:3}}
+@media (min-width:600px), (max-height:500px) and (min-width:480px){.appbar{display:flex;align-items:center;min-height:56px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}.appbar .bar{display:contents}.appbar .ttl{flex:1;min-width:0;order:1}.segs{order:2;flex:0 1 440px;padding:4px 8px}.tabs{margin:0}}
 @media (min-width:600px) and (max-width:759.98px), (max-height:500px) and (min-width:480px) and (max-width:759.98px){.appbar .ttl{display:none}.segs{flex:1 1 auto}}
 @media (max-height:500px){.dock{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom))}.dock .btn{min-height:48px}}
 @media (min-width:1000px){.segs{display:none}.wrap{max-width:1160px;padding-left:24px;padding-right:24px}.cols{display:grid;grid-template-columns:340px minmax(0,1fr);gap:32px;align-items:start}#panel-ings{display:block!important;grid-column:1;grid-row:1}#panel-steps{grid-column:2;grid-row:1}#panel-ings h2.sec{margin-top:18px}}
 [hidden]{display:none!important}
-@media (min-width:1000px){#panel-ings[hidden]{display:block!important}}`;
+@media (min-width:1000px){#panel-ings[hidden]{display:block!important}}${LOOK_CSS}`;
 
 // 献立ページのスクリプト（タブ・人数・段取りのチェック〔端末に保存〕・完了して次へ〔元に戻す〕・すべて外すの確認）。
 // ドロワーの開閉と調理モード（Wake Lock）は全ページ共通の NAV_JS が担う。スクリプトが動かなくても全文が読める（<noscript> で材料を開く）。
@@ -327,10 +328,8 @@ setServ(base);paint();if(done.size&&next)next.scrollIntoView({block:'center'});l
  * 献立ページの HTML を返す。構成と標準は docs/menu-pages.md §2・§9。
  * @param {object} m 検証済みの献立
  * @param {Record<string, object>} recipes slug → 検証済みのレシピ
- * @param {{menus?:object[], recipeCount?:number, ui3?:object|null}} [ctx] ドロワー用（献立は新しい順）。
- *   ui3: プレビュー（/preview/ui3・src/ui3.js）だけが渡す差し込み。未指定なら本番の HTML と 1 バイトも変わらない。
  */
-export function renderMenu(m, recipes, { menus = [], recipeCount = Object.keys(recipes).length, ui3 = null } = {}) {
+export function renderMenu(m, recipes) {
   const cls = Object.fromEntries(m.dishes.map((d, i) => [d.recipe, `d${i}`]));
   const label = Object.fromEntries(m.dishes.map((d) => [d.recipe, d.label]));
   // 料理の名前の略称（色と文字の組。色だけで区別させない）
@@ -400,16 +399,16 @@ export function renderMenu(m, recipes, { menus = [], recipeCount = Object.keys(r
   const short = title.replace(/（.）/, "");
 
   const tabs = `<div class="segs"><div class="tabs" role="tablist" aria-label="表示の切り替え"><button type="button" role="tab" id="tab-steps" aria-controls="panel-steps" aria-selected="true">${icon("steps")}段取り<span class="n" id="mini-cnt">0/${total}</span></button><button type="button" role="tab" id="tab-ings" aria-controls="panel-ings" aria-selected="false" tabindex="-1">${icon("basket")}材料と在庫<span class="n">${agg.length}</span></button></div><div class="thin" role="progressbar" id="pm" aria-label="段取りの進み" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="0" aria-valuetext="${prog}"><i></i></div></div>`;
-  const bar = renderAppbar({ back: { href: "/", label: "一覧" }, title: short, below: tabs + (ui3?.below ?? ""), ...(ui3 ? { pos: ui3.pos } : {}) });
+  const bar = renderAppbar({ back: { href: "/", label: "一覧" }, title: short, below: tabs });
 
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title><style>${MENU_CSS}
-</style><noscript><style>#panel-ings{display:block!important}.segs,.dock,#reset,.scale button{display:none!important}</style></noscript>${ui3?.head ?? ""}</head><body>
+</style><noscript><style>#panel-ings{display:block!important}.segs,.dock,#reset,.scale button{display:none!important}</style></noscript></head><body>
 ${bar}
 <div class="wrap">
 <main id="menu" data-slug="${esc(m.slug)}" data-base="${m.servings}" data-date="${esc(m.date)}" data-meal="${esc(m.meal)}" data-dishes="${esc(m.dishes.map((d) => d.recipe).join(" "))}">
-${ui3?.top ?? ""}${renderCrumbs([{ href: "/", label: "一覧" }, { label: short }])}
+${renderCrumbs([{ href: "/", label: "一覧" }, { label: short }])}
 <div class="hd"><div class="kicker">献立 ・ ${m.dishes.length}品</div><h1>${phrase(title)}</h1><p class="lead">${esc(m.lead)}</p></div>
 ${alert}
 <div class="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">${icon("people")}人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val sv" aria-live="polite">${m.servings}人分</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}<p class="svnote" id="svnote" hidden>完了にした手順は、変える前の人数で作っています。</p></div>
@@ -424,13 +423,12 @@ ${phases}
 <p class="foot">名前の括弧書きを除いて、料理をまたいで合算しています。期限の印は${esc(title.replace(/の.+$/, ""))}を基準にしています。期限の記録が無い材料には印を付けていません。</p>
 </section>
 </div>
-<section aria-labelledby="h-dishes"><h2 class="sec" id="h-dishes">この献立の料理</h2><ul class="dishes" role="list">${dishes}</ul></section>${ui3?.foot ?? ""}
+<section aria-labelledby="h-dishes"><h2 class="sec" id="h-dishes">この献立の料理</h2><ul class="dishes" role="list">${dishes}</ul></section>
 </main>
 </div>
-<div class="dock" id="dock">${ui3?.dockStart ?? ""}<span class="dc" id="dock-cnt">${prog}</span><button type="button" class="btn quiet" id="undo" hidden>${icon("undo")}<span>元に戻す</span></button><button type="button" class="btn solid" id="go-next"><span class="gi-to">${icon("down")}</span><span class="gi-ok">${icon("check")}</span><span class="gl">いまの手順へ</span></button></div>
+<div class="dock" id="dock"><span class="dc" id="dock-cnt">${prog}</span><button type="button" class="btn quiet" id="undo" hidden>${icon("undo")}<span>元に戻す</span></button><button type="button" class="btn solid" id="go-next"><span class="gi-to">${icon("down")}</span><span class="gi-ok">${icon("check")}</span><span class="gl">いまの手順へ</span></button></div>
 <p class="sr" id="live" aria-live="polite"></p>
 <dialog class="confirm" id="confirm" aria-labelledby="cf-h" aria-describedby="cf-d"><h2 id="cf-h">チェックをすべて外しますか？</h2><p id="cf-d">この端末に保存した、この献立の完了のチェックを外します。</p><div class="acts"><button type="button" class="btn quiet" id="cf-no">やめる</button><button type="button" class="btn solid" id="cf-yes">外す</button></div></dialog>
-${ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount, current: m.slug, focusMenu: m.slug, side: ui3?.side })}
 <script>${MENU_JS}
 </script><script>${NAV_JS}
 </script></body></html>`;

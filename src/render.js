@@ -2,7 +2,8 @@
 // 外部フォント・外部リソースは使わない（HTML 1 枚で完結させる）。
 
 import { esc } from "./esc.js";
-import { NAV_CSS, NAV_JS, renderAppbar, renderCrumbs, renderDrawer, renderWakeTool } from "./nav.js";
+import { CARD_NAV_CSS, LOOK_CSS, renderBackBar, renderJump } from "./look.js";
+import { NAV_CSS, NAV_JS, renderAppbar, renderWakeTool } from "./nav.js";
 
 export { esc };
 
@@ -73,8 +74,8 @@ export function validateRecipe(r) {
 // 全ページ共通の部品（docs/menu-pages.md §9 の標準）。色・寸法はここの変数だけを使い、ページ側に値を直書きしない。
 // ライトは反転ではなく、白い面と線で区切る（影は補助）。ダークは面の明度差で区切る。
 export const THEME_CSS = `
-:root{--bg:#f6f2ec;--ink:#231f1b;--sub:#5c544a;--accent:#a87f5d;--accent-ink:#7f5535;--card:#ffffff;--line:#d9cebf;--ctl:#5c544a;--focus:#7f5535;--raise:0 1px 2px rgba(60,40,20,.07)}
-@media (prefers-color-scheme: dark){:root{--bg:#17140f;--ink:#f2ead9;--sub:#a89c8a;--accent:#b08968;--accent-ink:#c9a27f;--card:#221e17;--line:#3a332a;--ctl:#a89c8a;--focus:#c9a27f;--raise:none}}
+:root{--bg:#ffffff;--ink:#1c1915;--sub:#4a4239;--accent:#a87f5d;--accent-ink:#7f5535;--card:#ffffff;--line:#d6ccbe;--edge:#958775;--ctl:#4a4239;--focus:#7f5535;--raise:none}
+@media (prefers-color-scheme: dark){:root{--bg:#14110c;--ink:#f5efe3;--sub:#c9bfae;--accent:#b08968;--accent-ink:#d9b48f;--card:#1f1b15;--line:#3d3529;--edge:#857560;--ctl:#c9bfae;--focus:#d9b48f;--raise:none}}
 *{box-sizing:border-box;font-family:-apple-system,"Hiragino Sans","Noto Sans CJK JP",sans-serif}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -112,12 +113,10 @@ ol.steps li::before{content:counter(st);flex:none;display:flex;align-items:cente
 .steptext{font-size:1.15rem;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;text-spacing-trim:trim-start}
 .point{background:var(--card);border:1px solid var(--line);box-shadow:var(--raise);border-radius:12px;padding:16px;font-size:1rem;line-height:1.8;margin:0}
 .src{margin-top:12px}
-.backto{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
-.backto a{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 16px;border-radius:10px;border:1.5px solid var(--accent-ink);color:var(--accent-ink);font-weight:700;text-decoration:none}
-@media (forced-colors: active){ol.steps li::before{border:1px solid CanvasText}}`;
+@media (forced-colors: active){ol.steps li::before{border:1px solid CanvasText}}${CARD_NAV_CSS}${LOOK_CSS}`;
 
 // 人数の連動（元の実装と同じ丸め）。端のボタンは disabled にせず aria-disabled にする（キーボードのフォーカスを残すため）。
-// 調理モード（Wake Lock）とドロワーは全ページ共通の NAV_JS が担う。
+// 調理モード（Wake Lock）と戻る先の書き換え（?from）は全ページ共通の NAV_JS が担う。
 const CARD_JS = `
 const card=document.getElementById('card'),base=Number(card.dataset.base),MIN=${MIN_SERVINGS},MAX=${MAX_SERVINGS};let serv=base;
 const dec=document.getElementById('dec'),inc=document.getElementById('inc'),note=document.getElementById('note');
@@ -132,11 +131,10 @@ const q=Number(new URLSearchParams(location.search).get('serv'));setServ(Number.
 /**
  * カード 1 枚の HTML を返す（縦 1 ページ）。
  * @param {object} r 検証済みのレシピ
- * @param {{menus?:object[], recipeCount?:number, home?:{slug:string,short:string}|null}} [ctx]
- *   menus: 献立（新しい順・ドロワー用）。home: この料理を含む最新の献立（戻る先。無ければ一覧へ戻る）。
- *   ui3: プレビュー（/preview/ui3・src/ui3.js）だけが渡す差し込み。未指定なら本番の HTML と 1 バイトも変わらない。
+ * @param {{menus?:object[], home?:{slug:string,short:string}|null}} [ctx]
+ *   menus: 献立（新しい順・?from で選べる戻る先の照合用）。home: この料理を含む最新の献立（戻る先。無ければ一覧へ戻る）。
  */
-export function renderCard(r, { menus = [], recipeCount = 0, home = null, ui3 = null } = {}) {
+export function renderCard(r, { menus = [], home = null } = {}) {
   const serv = `${r.servings}人分`;
   // 本文（下処理・手順・ポイント）にグラムが書かれているときだけ、人数を変えたら注記を出す
   const hasGrams = [...r.prep, ...r.steps, r.point].some((t) => /\d+(?:\.\d+)?g/.test(t));
@@ -154,32 +152,21 @@ export function renderCard(r, { menus = [], recipeCount = 0, home = null, ui3 = 
   // 戻る先: この料理を含む最新の献立（ビルド時に決める）。?from=<献立> で、この料理を含む別の献立へ上書きできる
   const containing = Object.fromEntries(menus.filter((m) => m.dishes.some((d) => d.recipe === r.slug)).map((m) => [m.slug, m.short]));
   const back = home ? { href: `/${home.slug}`, label: home.short, menus: containing } : { href: "/", label: "一覧" };
-  const crumbs = renderCrumbs([
-    { href: "/", label: "一覧" },
-    ...(home ? [{ href: `/${home.slug}`, label: home.short, home: true }] : []),
-    { label: r.title },
-  ]);
-  const backLinks = home
-    ? `<a href="/${esc(home.slug)}" data-home="back">${esc(`${home.short}へ戻る`)}</a><a href="/">一覧へ</a>`
-    : `<a href="/">一覧へ戻る</a>`;
-  const bar = renderAppbar({ back, title: r.title, ...(ui3 ? { pos: ui3.pos, below: ui3.below } : {}) });
-  const drawer = ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount, current: r.slug, focusMenu: home?.slug, side: ui3?.side });
+  // 戻る経路は上端の戻ると下端の戻るバーの 2 つだけ（パンくず・末尾の戻るリンク・ドロワーは置かない＝標準 §2）
+  const bar = renderAppbar({ back, title: r.title, below: renderJump() });
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(r.title)}</title><style>${CARD_CSS}
-</style><noscript><style>.scale button{display:none}</style></noscript>${ui3?.head ?? ""}</head><body>
+</style><noscript><style>.scale button{display:none}</style></noscript></head><body>
 ${bar}
 <main class="page" id="card" data-base="${r.servings}">
-${ui3?.top ?? ""}${ui3?.noCrumbs ? "" : crumbs}
 <div class="kicker">${esc(r.kicker)}</div><h1>${phrase(r.title)}</h1><p class="meta">${esc(r.lead)}</p>${badges}
 <div class="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val" id="sv" aria-live="polite">${serv}</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}</div>
 <section class="blk" aria-labelledby="h-ing"><h2 id="h-ing">材料（<span id="sv2">${serv}</span>）</h2><table>${rows}</table></section>
 <section class="blk" aria-labelledby="h-prep"><h2 id="h-prep">下処理</h2><ul class="prep">${prep}</ul></section>
 <section class="blk" aria-labelledby="h-steps"><h2 id="h-steps">作り方</h2><ol class="steps" role="list">${steps}</ol></section>
 <section class="blk" aria-labelledby="h-point"><h2 id="h-point">ポイント</h2>${hasGrams ? `<p class="meta" id="note" hidden>本文中の分量は${r.servings}人分の量です</p>` : ""}<p class="point">${esc(r.point)}</p><p class="meta src">出典: ${esc(r.source)}</p></section>
-${ui3?.noBackto ? "" : `<nav class="backto" aria-label="戻る">${backLinks}</nav>`}${ui3?.foot ?? ""}
-</main><p class="sr" id="live" aria-live="polite"></p>${ui3?.bottom ?? ""}
-${drawer}
+</main><p class="sr" id="live" aria-live="polite"></p>${renderBackBar(home)}
 <script>${CARD_JS}
 </script><script>${NAV_JS}
 </script></body></html>`;
@@ -190,7 +177,7 @@ ${drawer}
  * @param {object[]} recipes 検証済みのレシピ（表示順）
  * @param {{slug:string,title:string,names:string,dishes:object[]}[]} menus 献立（新しい順）
  */
-export function renderIndex(recipes, menus = [], ui3 = null) {
+export function renderIndex(recipes, menus = []) {
   const menuItems = menus
     .map(
       (m) =>
@@ -203,7 +190,6 @@ export function renderIndex(recipes, menus = [], ui3 = null) {
         `<li><a href="/${esc(r.slug)}"><span class="k">${esc(r.kicker)}</span><span class="t">${phrase(r.title)}</span><span class="m">手順 ${r.steps.length}・${r.servings}人分</span><span class="go" aria-hidden="true">›</span></a></li>`,
     )
     .join("");
-  const drawer = ui3?.noDrawer ? "" : renderDrawer({ menus, recipeCount: recipes.length, current: "", focusMenu: menus[0]?.slug, side: ui3?.side });
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>レシピカード</title><style>${THEME_CSS}
@@ -217,14 +203,13 @@ main a:active{border-color:var(--accent)}
 .k{color:var(--accent-ink);font-size:.8rem;font-weight:700;letter-spacing:.1em}
 .t{font-size:17px;font-weight:700;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .m{color:var(--sub);font-size:13px}
-.go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}
-</style>${ui3?.head ?? ""}</head><body>
-${renderAppbar({ title: "レシピカード", ...(ui3 ? { pos: ui3.pos, below: ui3.below } : {}) })}
+.go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}${LOOK_CSS}
+</style></head><body>
+${renderAppbar({ title: "レシピカード" })}
 <main>
-${ui3?.top ?? ""}<h1>一覧</h1>
-${menuItems ? `<h2 id="menus">献立</h2><ul role="list">${menuItems}</ul>` : ""}<h2 id="recipes">料理</h2><ul role="list">${items}</ul>${ui3?.foot ?? ""}
-</main>${ui3?.bottom ?? ""}
-${drawer}
+<h1>一覧</h1>
+${menuItems ? `<h2 id="menus">献立</h2><ul role="list">${menuItems}</ul>` : ""}<h2 id="recipes">料理</h2><ul role="list">${items}</ul>
+</main>
 <script>${NAV_JS}
 </script></body></html>`;
 }

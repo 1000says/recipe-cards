@@ -3,64 +3,66 @@ version: alpha
 name: recipe-cards
 description: 台所で置いて読むレシピカードと献立ページ。白い面と線で区切る落ち着いた茶系の配色。
 colors:
-  bg: "#f6f2ec"
-  ink: "#231f1b"
-  sub: "#5c544a"
+  bg: "#ffffff"
+  ink: "#1c1915"
+  sub: "#4a4239"
   accent: "#a87f5d"
   accent-ink: "#7f5535"
   card: "#ffffff"
-  line: "#d9cebf"
-  ctl: "#5c544a"
+  line: "#d6ccbe"
+  edge: "#958775"
+  ctl: "#4a4239"
   focus: "#7f5535"
   dish-0: "#7d3c8c"
   dish-1: "#1f5f8b"
   dish-2: "#6e5100"
   dish-3: "#2f6b3a"
   soon: "#a3361f"
-  done: "#efe8de"
-  next: "#fff6ec"
-  bg-dark: "#17140f"
-  ink-dark: "#f2ead9"
-  sub-dark: "#a89c8a"
+  done: "#f2ede6"
+  next: "#fff3e2"
+  bg-dark: "#14110c"
+  ink-dark: "#f5efe3"
+  sub-dark: "#c9bfae"
   accent-dark: "#b08968"
-  accent-ink-dark: "#c9a27f"
-  card-dark: "#221e17"
-  line-dark: "#3a332a"
-  ctl-dark: "#a89c8a"
-  focus-dark: "#c9a27f"
+  accent-ink-dark: "#d9b48f"
+  card-dark: "#1f1b15"
+  line-dark: "#3d3529"
+  edge-dark: "#857560"
+  ctl-dark: "#c9bfae"
+  focus-dark: "#d9b48f"
   dish-0-dark: "#d9a7e8"
   dish-1-dark: "#8cc4ec"
   dish-2-dark: "#e3c25a"
   dish-3-dark: "#93d39f"
   soon-dark: "#ffab91"
-  done-dark: "#1c1913"
-  next-dark: "#30271c"
+  done-dark: "#191612"
+  next-dark: "#33291c"
 typography:
   body:
     fontFamily: "-apple-system, Hiragino Sans, Noto Sans CJK JP, sans-serif"
-    fontSize: 1rem
-    lineHeight: 1.7
+    fontSize: 1.0625rem
+    lineHeight: 1.75
   step:
-    fontSize: 1.15rem
+    fontSize: 1.125rem
     lineHeight: 1.8
   step-next:
-    fontSize: 1.35rem
+    fontSize: 1.3rem
     fontWeight: 600
   label:
-    fontSize: 0.8rem
+    fontSize: 0.9375rem
     fontWeight: 700
 rounded:
   control: 10px
   row: 12px
   dialog: 14px
 spacing:
-  target-min: 44px
+  target-min: 48px
   target-nav: 48px
   check-band: 52px
   dock-button: 52px
+  back-bar-button: 52px
   appbar: 56px
 motion:
-  drawer: 200ms
   progress: 250ms
 components:
   appbar:
@@ -83,9 +85,10 @@ components:
   row-done:
     backgroundColor: "{colors.done}"
     textColor: "{colors.sub}"
-  drawer:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.ink}"
+  back-bar:
+    backgroundColor: "{colors.accent-ink}"
+    textColor: "{colors.card}"
+    rounded: "{rounded.control}"
 ---
 
 # recipe-cards のデザイン
@@ -100,20 +103,20 @@ CSS が正本で、`npm test` が両者の一致を確かめます。画面の�
 
 ## Colors
 
-- ライトは白い面と線で区切ります。影は補助で、明るい台所の反射で消えても成り立ちます。
+- ライトは白い背景に、縁（`edge`・背景と 3:1 以上）で区切ります。影は使いません。`line` は表の中など、弱い区切りだけに使います。
 - ダークは影を使わず、面の明度差で区切ります。
 - 文字は置かれる面ごとに 4.5:1 以上、操作部品の縁とフォーカスの輪は 3:1 以上です。
 - `dish-0`〜`dish-3` は献立の料理の札の色です。必ず文字の札と組で使い、色だけで区別させません。
 
 ## Typography
 
-- 端末の文字サイズに従うよう rem で指定します。
-- 手順は 1.15rem、次にやる行は 1.35rem です。札・補足は 0.8rem 以上にします。
+- 端末の文字サイズに従うよう rem で指定します。ページ全体は端末の文字サイズの 106.25% です（既定 16px なら 17px）。
+- 手順は 1.125rem、次にやる行は 1.3rem です。補足は 0.9375rem 以上、札と期限の印だけ 0.875rem です。
 
 ## Layout
 
-- 上端のアプリバーは全ページ共通です。左端に戻る（行き先の名前つき）、右端に ☰ を置きます。
-- 料理カードは縦 1 ページで、材料 → 下処理 → 作り方 → ポイントの順に並べます。
+- 上端のアプリバーは全ページ共通です。左端に戻る（行き先の名前つき）と題を置きます。隠れるメニュー（☰・ドロワー）は置きません。
+- 料理カードは縦 1 ページで、材料 → 下処理 → 作り方 → ポイントの順に並べます。バーの 2 段目に、その 4 つへ飛ぶ切り替えを置き、下端に献立（無ければ一覧）へ戻る全幅のバーを置きます。
 - 献立ページは、狭い画面でタブをバーの 2 段目に置き、下端に「次の行へ」の全幅のバーを置きます。
 
 ## Shapes
@@ -122,7 +125,7 @@ CSS が正本で、`npm test` が両者の一致を確かめます。画面の�
 
 ## Motion
 
-- ドロワーは 200ms で右から出します。`prefers-reduced-motion: reduce` では動きを止めます。
+- 動きは献立の進みの帯（250ms）だけです。`prefers-reduced-motion: reduce` では動きを止めます。
 
 ## Components
 
@@ -131,7 +134,7 @@ CSS が正本で、`npm test` が両者の一致を確かめます。画面の�
 
 ## Do's and Don'ts
 
-- Do: 見えている操作部品はすべて 44×44px 以上にする。ナビの項目は 48px にする。
+- Do: 見えている操作部品は 48px 以上にする（人数の ± と切り替えを含む）。下端のバーのボタンは 52px にする。パンくずの文字のリンクだけ 44px。
 - Do: 色を足すときは、ここと CSS の両方を直し、`npm test` で面ごとのコントラストを確かめる。
 - Don't: ページ側の CSS に色の値を直書きしない。
 - Don't: 横スワイプだけで進む画面・浮いたピル型のボタン・意味を持たない飾りのバッジを作らない（料理の特徴の札〔塩のみ等〕は中身なので残す）。

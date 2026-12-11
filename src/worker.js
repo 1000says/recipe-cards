@@ -1,7 +1,7 @@
 // recipe-cards Worker。URL は https://recipe-cards.alook-gws.workers.dev/<slug>（Todoist のコメントから参照される）。
 // slug を変えると Todoist のリンクが切れるので、既存の slug は消さない・変えない。
 
-import { INDEX, PAGES, PREVIEW_SCRIPT_HASHES, PREVIEWS, SCRIPT_HASHES } from "./pages.generated.js";
+import { INDEX, PAGES, SCRIPT_HASHES } from "./pages.generated.js";
 
 // 外部リソースを一切読ませない（スタイルはインライン、スクリプトはハッシュで許可したものだけ）。
 const csp = (hashes) =>
@@ -22,15 +22,12 @@ const HTML_HEADERS = {
   "referrer-policy": "no-referrer",
   "cache-control": "public, max-age=300",
 };
-// プレビュー（/preview/ui3・docs/ui3-proposal.md）は本番と別の CSP にし、検索に載せない
-const PREVIEW_HEADERS = { ...HTML_HEADERS, "content-security-policy": csp(PREVIEW_SCRIPT_HASHES), "x-robots-tag": "noindex, nofollow" };
 
 /** パスから返す HTML を決める（無ければ null）。 */
 export function resolve(pathname) {
   const key = pathname.replace(/^\/+/, "");
   if (key === "") return INDEX;
-  if (Object.prototype.hasOwnProperty.call(PAGES, key)) return PAGES[key];
-  return Object.prototype.hasOwnProperty.call(PREVIEWS, key) ? PREVIEWS[key] : null;
+  return Object.prototype.hasOwnProperty.call(PAGES, key) ? PAGES[key] : null;
 }
 
 export default {
@@ -48,8 +45,6 @@ export default {
     if (html === null) {
       return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
     }
-    const key = url.pathname.replace(/^\/+/, "");
-    const headers = Object.prototype.hasOwnProperty.call(PREVIEWS, key) && !Object.prototype.hasOwnProperty.call(PAGES, key) ? PREVIEW_HEADERS : HTML_HEADERS;
-    return new Response(request.method === "HEAD" ? null : html, { headers });
+    return new Response(request.method === "HEAD" ? null : html, { headers: HTML_HEADERS });
   },
 };
