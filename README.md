@@ -41,6 +41,13 @@ Worker 名と slug を変えると、そのリンクが切れます。
 - Todoist は 1 食 1 タスクにし、タイトルを献立ページへのリンクにします。料理ごとのカードは残します。
 - 画面の形（アプリバー・ドロワー・パンくず・下端のバー）とアクセシビリティの要件は、`docs/menu-pages.md` の 9 章が標準です。変えるときは 9 章と検査を同じ変更で直します。
 
+## UI の候補のプレビュー（第3弾・評価待ち）
+
+`/preview/ui3` で、メニューの位置の候補 5 つと見た目 2 通りを切り替えて比べられます。設計と比較の記録は `docs/ui3-proposal.md` です。
+
+- 本番のページ・一覧・CSP は変えません。プレビューは `src/pages.generated.js` の `PREVIEWS` に別に持ち、別の CSP と `noindex` で返します。
+- 評価が通った候補の反映の方針は、`docs/ui3-proposal.md` の 9 章にあります。
+
 ## カードの仕様
 
 - 料理カードは縦 1 ページです。材料 → 下処理 → 作り方（番号つき）→ ポイントの順で、末尾に献立と一覧へ戻るリンクがあります。
@@ -137,6 +144,9 @@ npx wrangler@4 rollback <控えた Version ID>
 | `src/menu.js` | 献立の検証と献立ページの HTML |
 | `scripts/menu-hash.mjs` | 献立の参照に書くハッシュを出す |
 | `docs/menu-pages.md` | 献立ページの設計 |
+| `src/ui3.js` | UI の候補のプレビュー（`/preview/ui3`） |
+| `docs/ui3-proposal.md` | UI の候補と比較の記録（第3弾） |
+| `scripts/ui-measure.mjs` | 描画した画面の文字・行間・コントラスト・当たり・固定帯を測る（Chrome が要る。使い方は `docs/ui3-proposal.md` の 3.1） |
 | `src/render.js` | カードと一覧の HTML を作るテンプレート・データの検証 |
 | `src/worker.js` | Worker 本体（ルーティング・CSP などのヘッダ） |
 | `scripts/build.mjs` | データを検証し、`src/pages.generated.js` を作る |
