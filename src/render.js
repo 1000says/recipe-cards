@@ -1,19 +1,14 @@
 // レシピデータ（recipes/*.json）からカード HTML と一覧 HTML を作る。
 // 外部フォント・外部リソースは使わない（HTML 1 枚で完結させる）。
 
+import { esc } from "./esc.js";
+import { NAV_CSS, NAV_JS, renderAppbar, renderCrumbs, renderDrawer, renderWakeTool } from "./nav.js";
+
+export { esc };
+
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 8;
-
-/** HTML の本文・属性値に入れる文字列をエスケープする。 */
-export function esc(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 const SEG = new Intl.Segmenter("ja", { granularity: "word" });
 const NO_BREAK_BEFORE = /^(?:[ぁ-ゖー]{1,3}|[、。，．・：；！？）」』】〕〉》ー〜])$/u;
@@ -89,97 +84,103 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,[
 .scale .val{font-size:17px;font-weight:700;min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
 button[aria-disabled="true"]{opacity:.4;cursor:default}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}`;
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+ul[role=list],ol[role=list]{list-style:none}${NAV_CSS}`;
 
+// 料理カード（縦 1 ページ）。主要なレシピサイトと同じ順＝題 → 材料 → 下処理 → 作り方 → ポイント（docs/menu-pages.md §2.4）。
 const CARD_CSS = `${THEME_CSS}
-html,body{height:100%}
-.deck{display:flex;height:100dvh;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
-.deck::-webkit-scrollbar{display:none}
-.slide{min-width:100%;height:100%;scroll-snap-align:start;padding:28px 24px 112px;overflow-y:auto;display:flex;flex-direction:column}
-h1{font-size:clamp(26px,8.2vw,30px);line-height:1.3;margin:10px 0 8px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-spacing-trim:trim-start}
-.meta{color:var(--sub);font-size:14px;line-height:1.7}
-.badge{display:inline-block;border:1px solid var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 12px;font-size:13px;margin:14px 6px 0 0}
-h2{font-size:21px;margin:6px 0 14px}
-table{width:100%;border-collapse:collapse;font-size:16px}
+html{scroll-padding-top:72px}
+body{line-height:1.7}
+.page{max-width:680px;margin:0 auto;padding:12px 20px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:clamp(1.6rem,7vw,2rem);line-height:1.3;margin:6px 0 8px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;text-spacing-trim:trim-start}
+.meta{color:var(--sub);font-size:.95rem;line-height:1.7;margin:0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.badge{border:1px solid var(--accent);color:var(--accent-ink);border-radius:6px;padding:1px 10px;font-size:.85rem}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:16px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.tool{display:flex;align-items:center;gap:10px}
+.tool .lb{font-weight:700;font-size:.95rem}
+section.blk{margin-top:28px}
+h2{font-size:1.25rem;margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:1.05rem}
 td{padding:9px 2px;border-bottom:1px solid var(--line)}
-td.g{text-align:right;font-weight:600;white-space:nowrap}
-.deck .scale{margin-top:22px;gap:14px}
-ul,ol{font-size:16.5px;line-height:1.85;padding-left:22px;margin:4px 0}
-.stepnum{font-size:64px;font-weight:800;color:var(--accent);line-height:1;margin-top:8px}
-.steptext{font-size:clamp(20px,5.8vw,24px);line-height:1.8;margin-top:18px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;text-spacing-trim:trim-start}
-.point{background:var(--card);border:1px solid var(--line);box-shadow:var(--raise);border-radius:14px;padding:16px;font-size:15.5px;line-height:1.8}
-.dots{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:7px;pointer-events:none}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--line);transition:width .2s}
-.dot.on{background:var(--accent);width:18px;border-radius:4px}
-.nav{position:fixed;bottom:44px;right:16px;display:flex;gap:8px}
-.nav button{border:1.5px solid var(--accent-ink);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;min-height:44px;cursor:pointer}
-`;
+td.g{text-align:right;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+ul.prep{margin:0;padding-left:1.3em;font-size:1.05rem;line-height:1.85}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:st}
+ul.prep li,ol.steps li{scroll-margin-top:72px}
+ol.steps li{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);counter-increment:st}
+ol.steps li::before{content:counter(st);flex:none;display:flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:50%;background:var(--accent-ink);color:var(--card);font-weight:800;font-variant-numeric:tabular-nums}
+.steptext{font-size:1.15rem;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;text-spacing-trim:trim-start}
+.point{background:var(--card);border:1px solid var(--line);box-shadow:var(--raise);border-radius:12px;padding:16px;font-size:1rem;line-height:1.8;margin:0}
+.src{margin-top:12px}
+.backto{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
+.backto a{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 16px;border-radius:10px;border:1.5px solid var(--accent-ink);color:var(--accent-ink);font-weight:700;text-decoration:none}
+@media (forced-colors: active){ol.steps li::before{border:1px solid CanvasText}}`;
 
-// 元の実装と同じ挙動（スワイプ・ドット・前へ/次へ・人数連動）。innerWidth ではなく
-// デッキ自身の幅で位置を出し、矢印キーでも移動できるようにした。端のボタンは disabled に
-// せず aria-disabled にする（disabled にするとキーボードのフォーカスが消えるため）。
+// 人数の連動（元の実装と同じ丸め）。端のボタンは disabled にせず aria-disabled にする（キーボードのフォーカスを残すため）。
+// 調理モード（Wake Lock）とドロワーは全ページ共通の NAV_JS が担う。
 const CARD_JS = `
-const deck=document.getElementById('deck'),dots=document.getElementById('dots'),live=document.getElementById('live');
-const slides=[...deck.children];slides.forEach(()=>{const d=document.createElement('div');d.className='dot';dots.appendChild(d)});
-const prev=document.getElementById('prev'),next=document.getElementById('next');
-const still=matchMedia('(prefers-reduced-motion: reduce)');
-function off(b,v){b.setAttribute('aria-disabled',v?'true':'false')}
-function w(){return deck.clientWidth||innerWidth}
-function cur(){return Math.round(deck.scrollLeft/w())}
-let last=-1;
-function sync(){const c=cur();[...dots.children].forEach((d,i)=>d.classList.toggle('on',i===c));off(prev,c<=0);off(next,c>=slides.length-1);
-if(c!==last){if(last>=0)live.textContent=(c+1)+' / '+slides.length+' '+slides[c].getAttribute('aria-label');last=c}}
-deck.addEventListener('scroll',()=>requestAnimationFrame(sync));sync();
-function go(d){const t=Math.max(0,Math.min(slides.length-1,cur()+d));deck.scrollTo({left:t*w(),behavior:still.matches?'auto':'smooth'})}
-prev.addEventListener('click',()=>go(-1));next.addEventListener('click',()=>go(1));
-addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;if(e.key==='ArrowRight'){e.preventDefault();go(1)}else if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}});
-const base=Number(deck.dataset.base),MIN=${MIN_SERVINGS},MAX=${MAX_SERVINGS};let serv=base;
+const card=document.getElementById('card'),base=Number(card.dataset.base),MIN=${MIN_SERVINGS},MAX=${MAX_SERVINGS};let serv=base;
 const dec=document.getElementById('dec'),inc=document.getElementById('inc'),note=document.getElementById('note');
+function off(b,v){b.setAttribute('aria-disabled',v?'true':'false')}
 function setServ(v){serv=Math.max(MIN,Math.min(MAX,v));const t=serv+'人分';
 document.getElementById('sv').textContent=t;document.getElementById('sv2').textContent=t;
 off(dec,serv<=MIN);off(inc,serv>=MAX);if(note)note.hidden=serv===base;
 document.querySelectorAll('[data-g]').forEach(e=>{const b=parseFloat(e.dataset.g);e.textContent=Math.round(b*serv/base*10)/10+e.dataset.u})}
-dec.addEventListener('click',()=>setServ(serv-1));inc.addEventListener('click',()=>setServ(serv+1));setServ(base);`;
+dec.addEventListener('click',()=>setServ(serv-1));inc.addEventListener('click',()=>setServ(serv+1));
+const q=Number(new URLSearchParams(location.search).get('serv'));setServ(Number.isInteger(q)&&q>=MIN&&q<=MAX?q:base);`;
 
 /**
- * カード 1 枚の HTML を返す。
+ * カード 1 枚の HTML を返す（縦 1 ページ）。
  * @param {object} r 検証済みのレシピ
+ * @param {{menus?:object[], recipeCount?:number, home?:{slug:string,short:string}|null}} [ctx]
+ *   menus: 献立（新しい順・ドロワー用）。home: この料理を含む最新の献立（戻る先。無ければ一覧へ戻る）。
  */
-export function renderCard(r) {
-  const total = 4 + r.steps.length; // 表紙・材料・下処理・作り方 n・仕上げ
-  const n = r.steps.length;
+export function renderCard(r, { menus = [], recipeCount = 0, home = null } = {}) {
   const serv = `${r.servings}人分`;
   // 本文（下処理・手順・ポイント）にグラムが書かれているときだけ、人数を変えたら注記を出す
   const hasGrams = [...r.prep, ...r.steps, r.point].some((t) => /\d+(?:\.\d+)?g/.test(t));
-  const badges = r.badges.map((b) => `<span class="badge">${esc(b)}</span>`).join("");
+  const badges = r.badges.length ? `<ul class="badges" role="list">${r.badges.map((b) => `<li class="badge">${esc(b)}</li>`).join("")}</ul>` : "";
   const rows = r.ingredients
     .map(
       (i) =>
         `<tr><td>${esc(i.name)}</td><td class="g"><span data-g="${i.amount}" data-u="${esc(i.unit)}">${esc(formatAmount(i.amount, i.unit))}</span></td></tr>`,
     )
     .join("");
-  const prep = r.prep.map((p) => `<li>${esc(p)}</li>`).join("");
-  const steps = r.steps
-    .map(
-      (s, i) =>
-        `<section class="slide" role="group" aria-roledescription="スライド" aria-label="作り方 ${i + 1}"><div class="kicker">作り方 ${i + 1} / ${n}</div><div class="stepnum" aria-hidden="true">${i + 1}</div><div class="steptext">${phrase(s)}</div></section>`,
-    )
-    .join("\n");
+  // 献立の段取りの行から、その手順へ直接飛べるように id を振る（/<slug>?from=<献立>#step-3）
+  const prep = r.prep.map((p, i) => `<li id="prep-${i + 1}">${esc(p)}</li>`).join("");
+  const steps = r.steps.map((s, i) => `<li id="step-${i + 1}"><span class="steptext">${phrase(s)}</span></li>`).join("");
 
-  return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  // 戻る先: この料理を含む最新の献立（ビルド時に決める）。?from=<献立> で、この料理を含む別の献立へ上書きできる
+  const containing = Object.fromEntries(menus.filter((m) => m.dishes.some((d) => d.recipe === r.slug)).map((m) => [m.slug, m.short]));
+  const back = home ? { href: `/${home.slug}`, label: home.short, menus: containing } : { href: "/", label: "一覧" };
+  const crumbs = renderCrumbs([
+    { href: "/", label: "一覧" },
+    ...(home ? [{ href: `/${home.slug}`, label: home.short, home: true }] : []),
+    { label: r.title },
+  ]);
+  const backLinks = home
+    ? `<a href="/${esc(home.slug)}" data-home="back">${esc(`${home.short}へ戻る`)}</a><a href="/">一覧へ</a>`
+    : `<a href="/">一覧へ戻る</a>`;
+  const bar = renderAppbar({ back, title: r.title });
+  const drawer = renderDrawer({ menus, recipeCount, current: r.slug, focusMenu: home?.slug });
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(r.title)}</title><style>${CARD_CSS}
-</style></head><body>
-<main class="deck" id="deck" data-base="${r.servings}">
-<section class="slide" role="group" aria-roledescription="スライド" aria-label="表紙"><div class="kicker">${esc(r.kicker)}</div><h1>${phrase(r.title)}</h1><div class="meta">${esc(r.lead)}</div><div>${badges}</div>
-<div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val" id="sv" aria-live="polite">${serv}</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div>
-<div class="meta" style="margin-top:16px">左右にスワイプして進みます。全${total}画面。</div></section>
-<section class="slide" role="group" aria-roledescription="スライド" aria-label="材料"><div class="kicker">材料</div><h2>材料（<span id="sv2">${serv}</span>）</h2><table>${rows}</table></section>
-<section class="slide" role="group" aria-roledescription="スライド" aria-label="下処理"><div class="kicker">下処理</div><h2>下処理</h2><ul>${prep}</ul></section>
-${steps}
-<section class="slide" role="group" aria-roledescription="スライド" aria-label="仕上げ"><div class="kicker">仕上げ</div><h2>ポイント</h2>${hasGrams ? `<div class="meta" id="note" hidden>本文中の分量は${r.servings}人分の量です</div>` : ""}<div class="point">${esc(r.point)}</div><div class="meta" style="margin-top:14px">出典: ${esc(r.source)}</div></section>
-</main><nav class="nav" aria-label="画面の移動"><button type="button" id="prev">← 前へ</button><button type="button" id="next">次へ →</button></nav><div class="dots" id="dots" aria-hidden="true"></div><div class="sr" id="live" aria-live="polite"></div>
+</style><noscript><style>.scale button{display:none}</style></noscript></head><body>
+${bar}
+<main class="page" id="card" data-base="${r.servings}">
+${crumbs}
+<div class="kicker">${esc(r.kicker)}</div><h1>${phrase(r.title)}</h1><p class="meta">${esc(r.lead)}</p>${badges}
+<div class="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val" id="sv" aria-live="polite">${serv}</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}</div>
+<section class="blk" aria-labelledby="h-ing"><h2 id="h-ing">材料（<span id="sv2">${serv}</span>）</h2><table>${rows}</table></section>
+<section class="blk" aria-labelledby="h-prep"><h2 id="h-prep">下処理</h2><ul class="prep">${prep}</ul></section>
+<section class="blk" aria-labelledby="h-steps"><h2 id="h-steps">作り方</h2><ol class="steps" role="list">${steps}</ol></section>
+<section class="blk" aria-labelledby="h-point"><h2 id="h-point">ポイント</h2>${hasGrams ? `<p class="meta" id="note" hidden>本文中の分量は${r.servings}人分の量です</p>` : ""}<p class="point">${esc(r.point)}</p><p class="meta src">出典: ${esc(r.source)}</p></section>
+<nav class="backto" aria-label="戻る">${backLinks}</nav>
+</main><p class="sr" id="live" aria-live="polite"></p>
+${drawer}
 <script>${CARD_JS}
+</script><script>${NAV_JS}
 </script></body></html>`;
 }
 
@@ -198,26 +199,31 @@ export function renderIndex(recipes, menus = []) {
   const items = recipes
     .map(
       (r) =>
-        `<li><a href="/${esc(r.slug)}"><span class="k">${esc(r.kicker)}</span><span class="t">${phrase(r.title)}</span><span class="m">全${4 + r.steps.length}画面・${r.servings}人分</span><span class="go" aria-hidden="true">›</span></a></li>`,
+        `<li><a href="/${esc(r.slug)}"><span class="k">${esc(r.kicker)}</span><span class="t">${phrase(r.title)}</span><span class="m">手順 ${r.steps.length}・${r.servings}人分</span><span class="go" aria-hidden="true">›</span></a></li>`,
     )
     .join("");
-  return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const drawer = renderDrawer({ menus, recipeCount: recipes.length, current: "", focusMenu: menus[0]?.slug });
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>レシピカード</title><style>${THEME_CSS}
-body{padding:28px 20px 40px;max-width:640px;margin:0 auto}
-h1{font-size:26px;margin:4px 0 6px}
-h2{font-size:16px;color:var(--sub);margin:22px 0 10px}
-.menus{margin-bottom:6px}
-p{color:var(--sub);font-size:14px;line-height:1.7;margin:0 0 18px}
-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-a{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 36px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--raise);color:var(--ink);text-decoration:none;min-height:44px}
-a:active{border-color:var(--accent)}
-.k{color:var(--accent-ink);font-size:12px;font-weight:700;letter-spacing:.1em}
+html{scroll-padding-top:72px}
+main{padding:20px 20px 40px;max-width:640px;margin:0 auto}
+main h1{font-size:26px;margin:4px 0 6px}
+main h2{font-size:16px;color:var(--sub);margin:22px 0 10px}
+main ul{margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+main a{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 36px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--raise);color:var(--ink);text-decoration:none;min-height:44px}
+main a:active{border-color:var(--accent)}
+.k{color:var(--accent-ink);font-size:.8rem;font-weight:700;letter-spacing:.1em}
 .t{font-size:17px;font-weight:700;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .m{color:var(--sub);font-size:13px}
 .go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}
-</style></head><body><main>
-<h1>レシピカード</h1>
-${menuItems ? `<h2>献立</h2><ul class="menus">${menuItems}</ul><h2>料理</h2>` : ""}<ul>${items}</ul>
-</main></body></html>`;
+</style></head><body>
+${renderAppbar({ title: "レシピカード" })}
+<main>
+<h1>一覧</h1>
+${menuItems ? `<h2 id="menus">献立</h2><ul role="list">${menuItems}</ul>` : ""}<h2 id="recipes">料理</h2><ul role="list">${items}</ul>
+</main>
+${drawer}
+<script>${NAV_JS}
+</script></body></html>`;
 }

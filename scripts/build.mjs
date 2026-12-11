@@ -100,14 +100,25 @@ export function build({ preview = false } = {}) {
   const recipes = loadRecipes();
   const menus = loadMenus(recipes);
   const bySlug = Object.fromEntries(recipes.map((r) => [r.slug, r]));
+  // ドロワーと戻る先に使う献立の一覧（新しい順）。short は「12月11日の夕食」（曜日を除く）
+  const nav = menus.map((m) => {
+    const title = menuTitle(m);
+    return {
+      slug: m.slug,
+      title,
+      short: title.replace(/（.）/, ""),
+      names: m.dishes.map((d) => bySlug[d.recipe].title).join("／"),
+      dishes: m.dishes.map((d) => ({ recipe: d.recipe, title: bySlug[d.recipe].title })),
+    };
+  });
+  const ctx = { menus: nav, recipeCount: recipes.length };
   const pages = {};
-  for (const r of recipes) pages[r.slug] = renderCard(r);
-  for (const m of menus) pages[m.slug] = renderMenu(m, bySlug);
-  const index = renderIndex(
-    recipes,
-    menus.map((m) => ({ ...m, title: menuTitle(m), names: m.dishes.map((d) => bySlug[d.recipe].title).join("／") })),
-  );
-  const hashes = scriptHashes(Object.values(pages).join("\n"));
+  // 料理カードの戻る先＝その料理を含む最新の献立（無ければ一覧）
+  for (const r of recipes) pages[r.slug] = renderCard(r, { ...ctx, home: nav.find((m) => m.dishes.some((d) => d.recipe === r.slug)) ?? null });
+  for (const m of menus) pages[m.slug] = renderMenu(m, bySlug, ctx);
+  const index = renderIndex(recipes, nav);
+  // 一覧もナビのスクリプトを持つので、CSP のハッシュに含める
+  const hashes = scriptHashes([...Object.values(pages), index].join("\n"));
 
   const out =
     "// 自動生成（scripts/build.mjs）。手で編集しない。元データは recipes/*.json。\n" +
