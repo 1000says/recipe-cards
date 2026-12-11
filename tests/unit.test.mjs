@@ -6,12 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { build, loadRecipes } from "../scripts/build.mjs";
+import { aggregate, expiryLabel, ingredientKey, menuTitle, textHash, validateMenu } from "../src/menu.js";
 import { esc, renderCard, validateRecipe } from "../src/render.js";
 
 const LEGACY_SLUGS = ["pork-roast", "jerusalem-artichoke", "komatsuna-peas-salad"];
+// 公開済みの料理カード（Todoist のコメントにリンク済み＝消さない・変えない）
+const PUBLISHED = [...LEGACY_SLUGS, "morocco-ingen-goma-ae", "pork-apple-rosemary", "horse-tartare", "trevis-coppa-salad", "aji-carpaccio", "zucchini-frittata"];
+const MENU = "2026-12-11-dinner";
 const legacyDir = new URL("./legacy/", import.meta.url);
 
 build();
+const recipesBySlug = Object.fromEntries(loadRecipes().map((r) => [r.slug, r]));
+const readMenu = () => JSON.parse(readFileSync(new URL(`../menus/${MENU}.json`, import.meta.url), "utf8"));
 const { PAGES, INDEX, SCRIPT_HASHES } = await import("../src/pages.generated.js");
 const worker = (await import("../src/worker.js")).default;
 
@@ -78,10 +84,10 @@ test("ダーク・ライト両方で文字のコントラストが AA を満た�
   }
 });
 
-test("CSP のハッシュがカードのスクリプトと一致する", () => {
-  const body = PAGES["pork-roast"].match(/<script>([\s\S]*?)<\/script>/)[1];
-  const h = `'sha256-${createHash("sha256").update(body, "utf8").digest("base64")}'`;
-  assert.deepEqual(SCRIPT_HASHES, [h]);
+test("CSP のハッシュがカードと献立のスクリプトと一致する", () => {
+  const hash = (html) => `'sha256-${createHash("sha256").update(html.match(/<script>([\s\S]*?)<\/script>/)[1], "utf8").digest("base64")}'`;
+  // カードは全件で同じ 1 本、献立も全件で同じ 1 本＝ハッシュはちょうど 2 つ
+  assert.deepEqual(SCRIPT_HASHES, [hash(PAGES["pork-roast"]), hash(PAGES[MENU])]);
 });
 
 test("Worker のルーティング", async () => {
@@ -143,4 +149,153 @@ test("文面はエスケープされる", () => {
   const ok = JSON.parse(readFileSync(new URL("../recipes/pork-roast.json", import.meta.url), "utf8"));
   const html = renderCard({ ...ok, title: "<script>alert(1)</script>" });
   assert.ok(!html.includes("<script>alert(1)"));
+});
+
+// ---- 献立ページ（docs/menu-pages.md） -----------------------------------------
+
+test("公開済みの料理カード 9 件と献立ページが生成され、一覧に載る", () => {
+  for (const s of [...PUBLISHED, MENU]) {
+    assert.ok(PAGES[s], `${s} が無い`);
+    assert.ok(INDEX.includes(`href="/${s}"`), `一覧に ${s} が無い`);
+  }
+  // 一覧では献立が料理より上
+  assert.ok(INDEX.indexOf(`href="/${MENU}"`) < INDEX.indexOf('href="/pork-roast"'));
+  assert.ok(INDEX.replace(/<wbr>/g, "").includes("12月11日（金）の夕食"));
+});
+
+test("今日の献立は 4 品で、段取りに全料理の全行がちょうど 1 回ずつ出る", () => {
+  const m = readMenu();
+  assert.deepEqual(validateMenu(m, recipesBySlug), []);
+  assert.deepEqual(m.dishes.map((d) => d.recipe), ["pork-apple-rosemary", "aji-carpaccio", "zucchini-frittata", "trevis-coppa-salad"]);
+  const html = PAGES[MENU];
+  const rows = [...html.matchAll(/<li class="row" data-i="([^"]+)"/g)].map((x) => x[1]);
+  const expected = m.dishes.flatMap((d) => {
+    const r = recipesBySlug[d.recipe];
+    return [...r.prep.map((_, i) => `${d.recipe}:prep:${i + 1}`), ...r.steps.map((_, i) => `${d.recipe}:step:${i + 1}`)];
+  });
+  assert.equal(rows.length, 27);
+  assert.deepEqual([...rows].sort(), [...expected].sort());
+  // 段取りの各行の本文は、料理カードと同じ文（献立は本文を持たない）
+  for (const d of m.dishes) {
+    const r = recipesBySlug[d.recipe];
+    for (const t of [...r.prep, ...r.steps]) assert.ok(html.includes(`<p class="txt">${esc(t)}</p>`), t.slice(0, 20));
+  }
+  assert.match(html, /data-dishes="pork-apple-rosemary aji-carpaccio zucchini-frittata trevis-coppa-salad"/);
+  assert.match(html, /data-date="2026-12-11" data-meal="dinner"/);
+});
+
+test("材料の合算と在庫の期限の印", () => {
+  const m = readMenu();
+  const agg = Object.fromEntries(aggregate(m, recipesBySlug).map((r) => [r.name, r]));
+  assert.equal(agg["エシャロット"].amount, 80);
+  assert.deepEqual(agg["エシャロット"].uses.map((u) => u.amount), [30, 20, 30]);
+  assert.equal(agg["オリーブオイル"].amount, 57);
+  assert.equal(agg["塩"].amount, 9);
+  assert.equal(agg["レモン汁"].amount, 22);
+  assert.equal(agg["真あじフィレ"].amount, 280);
+  assert.equal(ingredientKey("豚ロース肉（1.5cm厚・2枚）"), "豚ロース肉");
+  assert.deepEqual(expiryLabel("2026-12-11", "2026-12-11"), { text: "期限 今日", soon: true });
+  assert.deepEqual(expiryLabel("2026-12-11", "2026-12-14"), { text: "期限 あと3日", soon: false });
+  assert.deepEqual(expiryLabel("2026-12-11", "2026-12-10"), { text: "期限切れ（1日前）", soon: true });
+  assert.equal(expiryLabel("2026-12-11", undefined), null);
+  const html = PAGES[MENU];
+  assert.match(html, /期限が近い在庫を使います：<b>真あじフィレ<\/b> 280g（2人分・期限 今日）/);
+  // 材料と在庫の表: 期限の印がある材料が先頭・調味料と油は畳む
+  const ings = html.slice(html.indexOf('id="panel-ings"'));
+  assert.match(ings, /<table><tr><td>真あじフィレ<span class="exp">期限 今日<\/span>/);
+  const folded = ings.slice(ings.indexOf('<summary class="sub">'));
+  for (const n of ["塩", "黒こしょう", "オリーブオイル", "レモン汁"]) assert.ok(folded.includes(`<td>${n}<`), n);
+  assert.ok(!folded.includes("<td>エシャロット<"));
+  assert.match(ings, /2人分で全量を使う/);
+  // 期限の記録が無い材料には印を付けない（印はアジの 1 つだけ）
+  assert.equal((html.match(/class="exp"/g) || []).length, 1);
+  assert.equal(menuTitle(m), "12月11日（金）の夕食");
+});
+
+test("献立の検証は壊れた参照・欠落・重複・順の入れ替え・在庫名の不一致を落とす", () => {
+  const ok = readMenu();
+  const clone = () => JSON.parse(JSON.stringify(ok));
+  const cases = {
+    "hash の不一致（レシピを直した）": (m) => { m.timeline[0].items[0].hash = "00000000"; },
+    "行の欠落": (m) => { m.timeline[2].items.pop(); },
+    "行の重複": (m) => { m.timeline[2].items.push({ ...m.timeline[2].items[0] }); },
+    "作り方の順の入れ替え": (m) => { const it = m.timeline[1].items; [it[0], it[1]] = [it[1], it[0]]; },
+    "在庫名が材料に無い": (m) => { m.stock[0].name = "アジ"; },
+    "期限が日付でない": (m) => { m.stock[0].expires_on = "今日"; },
+    "slug と日付の不一致": (m) => { m.slug = "2026-12-12-dinner"; },
+    "食事の値が不正": (m) => { m.meal = "supper"; },
+    "料理が recipes に無い": (m) => { m.dishes[0].recipe = "nope"; },
+    "段の順が逆": (m) => { [m.timeline[0], m.timeline[1]] = [m.timeline[1], m.timeline[0]]; },
+    "prep と step を両方持つ": (m) => { m.timeline[0].items[0].step = 1; },
+    "存在しない番号": (m) => { m.timeline[0].items[0].prep = 99; },
+    "料理が 5 品": (m) => { m.dishes.push({ recipe: "pork-roast", label: "肉" }); },
+  };
+  for (const [name, mutate] of Object.entries(cases)) {
+    const m = clone();
+    mutate(m);
+    assert.ok(validateMenu(m, recipesBySlug).length > 0, name);
+  }
+  // 下処理どうしの順は自由（独立した作業）
+  const m = clone();
+  const items = m.timeline[0].items;
+  const i1 = items.findIndex((x) => x.dish === "trevis-coppa-salad" && x.prep === 1);
+  const i2 = items.findIndex((x) => x.dish === "trevis-coppa-salad" && x.prep === 2);
+  [items[i1], items[i2]] = [items[i2], items[i1]];
+  assert.deepEqual(validateMenu(m, recipesBySlug), []);
+  assert.equal(textHash("a"), "ca978112");
+});
+
+test("献立と料理の slug が重なるとビルドで落ちる・ファイル名の不一致も落ちる", async () => {
+  const { loadMenus } = await import("../scripts/build.mjs");
+  const recipes = loadRecipes();
+  const dir = mkdtempSync(join(tmpdir(), "rc-menu-"));
+  writeFileSync(join(dir, "other.json"), JSON.stringify(readMenu()));
+  assert.throws(() => loadMenus(recipes, dir), /2026-12-11-dinner\.json にする/);
+  assert.deepEqual(loadMenus(recipes, join(dir, "none")), []);
+});
+
+test("献立ページの札の色はライト・ダークで AA（4.5:1）を満たす", () => {
+  const html = PAGES[MENU];
+  const blocks = [...html.matchAll(/:root\{([^}]*)\}/g)].map((m) => Object.fromEntries([...m[1].matchAll(/--([\w-]+):(#[0-9a-f]{6})/g)].map((x) => [x[1], x[2]])));
+  // [0]=テーマ ライト・[1]=テーマ ダーク・[2]=献立 ライト・[3]=献立 ダーク
+  const [tl, td, ml, md] = blocks;
+  for (const [name, t, mm] of [["light", tl, ml], ["dark", td, md]]) {
+    for (const k of ["d0", "d1", "d2", "d3", "soon"]) {
+      for (const bg of [t.bg, t.card, mm.done]) assert.ok(contrast(mm[k], bg) >= 4.5, `${name} ${k} on ${bg} ${contrast(mm[k], bg).toFixed(2)}`);
+    }
+    for (const fg of [t.ink, t.sub]) assert.ok(contrast(fg, mm.done) >= 4.5, `${name} 済の行の文字 ${contrast(fg, mm.done).toFixed(2)}`);
+  }
+});
+
+test("献立ページのルーティング（200・CSP に献立のハッシュ）", async () => {
+  const res = await worker.fetch(new Request(`https://recipe-cards.alook-gws.workers.dev/${MENU}`));
+  assert.equal(res.status, 200);
+  const csp = res.headers.get("content-security-policy");
+  for (const h of SCRIPT_HASHES) assert.ok(csp.includes(h));
+  assert.equal((await worker.fetch(new Request(`https://recipe-cards.alook-gws.workers.dev/${MENU}/`))).status, 301);
+});
+
+test("過去の献立は hash の不一致を警告にとどめ、今日以降の献立はビルドを止める", async () => {
+  const { loadMenus } = await import("../scripts/build.mjs");
+  const recipes = loadRecipes();
+  const dir = mkdtempSync(join(tmpdir(), "rc-menu-"));
+  const m = readMenu();
+  m.timeline[0].items[0].hash = "00000000";
+  writeFileSync(join(dir, `${MENU}.json`), JSON.stringify(m));
+  const warns = [];
+  assert.equal(loadMenus(recipes, dir, { today: "2026-12-12", warn: (w) => warns.push(w) }).length, 1);
+  assert.equal(warns.length, 1);
+  assert.throws(() => loadMenus(recipes, dir, { today: "2026-12-11", warn: () => {} }), /hash が本文と一致しない/);
+  // 過去でも hash 以外の誤り（行の欠落）は止める
+  m.timeline[0].items[0].hash = readMenu().timeline[0].items[0].hash;
+  m.timeline[2].items.pop();
+  writeFileSync(join(dir, `${MENU}.json`), JSON.stringify(m));
+  assert.throws(() => loadMenus(recipes, dir, { today: "2026-12-12", warn: () => {} }), /ちょうど 1 回/);
+});
+
+test("今日の献立の仕上げは豚を最後に盛る（焼きたてを出す）", () => {
+  const fin = readMenu().timeline.find((p) => p.phase === "仕上げ").items;
+  const last = fin[fin.length - 1];
+  assert.equal(last.dish, "pork-apple-rosemary");
+  assert.equal(last.step, 6);
 });

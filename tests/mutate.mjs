@@ -17,6 +17,15 @@ const MUTANTS = [
   { name: "CSP のハッシュを外す", file: "src/worker.js", from: "SCRIPT_HASHES.join(\" \")", to: "\"'none'\"", test: "browser" },
   { name: "手順の文面を変える", file: "recipes/jerusalem-artichoke.json", from: "長ねぎも加えて焼く", to: "長ねぎも加えて炒める", test: "unit" },
   { name: "分量を変える", file: "recipes/pork-roast.json", from: "\"amount\": 8,", to: "\"amount\": 9,", test: "unit" },
+  { name: "献立: hash の照合を外す", file: "src/menu.js", from: "if (it.hash !== textHash(text))", to: "if (false)", test: "unit" },
+  { name: "献立: ちょうど 1 回の検査を外す", file: "src/menu.js", from: "if (n !== 1) errs.push", to: "if (false) errs.push", test: "unit" },
+  { name: "献立: 作り方の順の検査を外す", file: "src/menu.js", from: "if (kind === \"step\" && (lastIdx", to: "if (false && (lastIdx", test: "unit" },
+  { name: "献立: 在庫名の照合を外す", file: "src/menu.js", from: "if (!s || !names.has(s.name))", to: "if (!s)", test: "unit" },
+  { name: "献立: 合算を料理ごとにする", file: "src/menu.js", from: "const name = ingredientKey(ing.name);", to: "const name = ingredientKey(ing.name) + d.recipe;", test: "unit" },
+  { name: "献立: 済を保存しない", file: "src/menu.js", from: "localStorage.setItem(KEY,", to: "void(KEY,", test: "browser" },
+  { name: "献立: タブを切り替えない", file: "src/menu.js", from: ".hidden=!on", to: ".hidden=false", test: "browser" },
+  { name: "献立: 人数を連動させない", file: "src/menu.js", from: "e.textContent=Math.round(b*serv/base*10)/10+e.dataset.u", to: "void 0", test: "browser" },
+  { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
 ];
 
@@ -24,7 +33,7 @@ let survived = 0;
 for (const m of MUTANTS) {
   const dir = mkdtempSync(join(tmpdir(), "rc-mut-"));
   try {
-    for (const p of ["src", "scripts", "tests", "recipes", "package.json"]) {
+    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json"]) {
       cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (s) => !s.includes("screens") });
     }
     const f = join(dir, m.file);

@@ -1,0 +1,195 @@
+{
+  "slug": "2026-12-11-dinner",
+  "date": "2026-12-11",
+  "meal": "dinner",
+  "lead": "期限が今日までの真あじを使うイタリアンの4品です。フリッタータを先に焼き切り、豚は最後に焼きたてを出します。",
+  "servings": 2,
+  "dishes": [
+    {
+      "recipe": "pork-apple-rosemary",
+      "label": "豚"
+    },
+    {
+      "recipe": "aji-carpaccio",
+      "label": "アジ"
+    },
+    {
+      "recipe": "zucchini-frittata",
+      "label": "フリ"
+    },
+    {
+      "recipe": "trevis-coppa-salad",
+      "label": "菜"
+    }
+  ],
+  "timeline": [
+    {
+      "phase": "下準備",
+      "items": [
+        {
+          "dish": "trevis-coppa-salad",
+          "prep": 1,
+          "hash": "100f753e",
+          "note": "始める前に、豚肉を冷蔵庫から出しておく"
+        },
+        {
+          "dish": "trevis-coppa-salad",
+          "prep": 2,
+          "hash": "da13381e"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "prep": 1,
+          "hash": "d66b127f"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "prep": 2,
+          "hash": "98702411",
+          "note": "エシャロットは3品で使う。アジの分も続けて刻むと早い"
+        },
+        {
+          "dish": "aji-carpaccio",
+          "prep": 2,
+          "hash": "ca4526ce"
+        },
+        {
+          "dish": "trevis-coppa-salad",
+          "prep": 3,
+          "hash": "738b1f60"
+        },
+        {
+          "dish": "aji-carpaccio",
+          "prep": 1,
+          "hash": "86373f83",
+          "note": "生の魚と肉は、野菜を切り終えてから"
+        },
+        {
+          "dish": "aji-carpaccio",
+          "step": 1,
+          "hash": "81fbb001",
+          "note": "ラップをして、食べる直前まで冷蔵庫へ"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "prep": 1,
+          "hash": "a953ccdc"
+        }
+      ]
+    },
+    {
+      "phase": "調理",
+      "items": [
+        {
+          "dish": "zucchini-frittata",
+          "step": 1,
+          "hash": "cb69d53b"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "step": 2,
+          "hash": "8d9ed5b9"
+        },
+        {
+          "dish": "trevis-coppa-salad",
+          "step": 1,
+          "hash": "7237c932",
+          "note": "フリッタータの具を冷ましている間に"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "step": 3,
+          "hash": "b0784b68"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "step": 4,
+          "hash": "d8290f53"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "step": 5,
+          "hash": "59a0023e"
+        },
+        {
+          "dish": "zucchini-frittata",
+          "step": 6,
+          "hash": "d61c4e59",
+          "note": "フリッタータは常温で置いておける"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "prep": 2,
+          "hash": "3880981c",
+          "note": "りんごは変色するので、豚を焼く直前に切る"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 1,
+          "hash": "cf3b30ae"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 2,
+          "hash": "31cc4457"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 3,
+          "hash": "c740646b"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 4,
+          "hash": "24d426b7",
+          "note": "煮詰めている間に、アジとサラダを仕上げる"
+        }
+      ]
+    },
+    {
+      "phase": "仕上げ",
+      "items": [
+        {
+          "dish": "aji-carpaccio",
+          "step": 2,
+          "hash": "f664eb37",
+          "note": "ソースを煮詰めている間に"
+        },
+        {
+          "dish": "aji-carpaccio",
+          "step": 3,
+          "hash": "8b24072c"
+        },
+        {
+          "dish": "aji-carpaccio",
+          "step": 4,
+          "hash": "5aad7d8d"
+        },
+        {
+          "dish": "trevis-coppa-salad",
+          "step": 2,
+          "hash": "4faaf093"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 5,
+          "hash": "81674c94"
+        },
+        {
+          "dish": "pork-apple-rosemary",
+          "step": 6,
+          "hash": "2d105dde",
+          "note": "豚は焼きたてを最後に盛る"
+        }
+      ]
+    }
+  ],
+  "stock": [
+    {
+      "name": "真あじフィレ",
+      "expires_on": "2026-12-11",
+      "note": "全量を使う"
+    }
+  ],
+  "issued_at": "2026-12-11"
+}

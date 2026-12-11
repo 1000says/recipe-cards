@@ -75,7 +75,7 @@ export function validateRecipe(r) {
   return errs;
 }
 
-const THEME_CSS = `
+export const THEME_CSS = `
 :root{--bg:#fffaf4;--ink:#26221e;--sub:#6b6359;--accent:#b08968;--accent-ink:#8a6142;--card:#ffffff;--line:#e8ded2}
 @media (prefers-color-scheme: dark){:root{--bg:#17140f;--ink:#f2ead9;--sub:#a89c8a;--accent:#b08968;--accent-ink:#c9a27f;--card:#221e17;--line:#3a332a}}
 *{box-sizing:border-box;font-family:-apple-system,"Hiragino Sans","Noto Sans CJK JP",sans-serif}
@@ -182,8 +182,15 @@ ${steps}
 /**
  * 一覧ページ（/）の HTML を返す。
  * @param {object[]} recipes 検証済みのレシピ（表示順）
+ * @param {{slug:string,title:string,names:string,dishes:object[]}[]} menus 献立（新しい順）
  */
-export function renderIndex(recipes) {
+export function renderIndex(recipes, menus = []) {
+  const menuItems = menus
+    .map(
+      (m) =>
+        `<li><a href="/${esc(m.slug)}"><span class="k">献立 ・ ${m.dishes.length}品</span><span class="t">${phrase(m.title)}</span><span class="m">${esc(m.names)}</span><span class="go" aria-hidden="true">›</span></a></li>`,
+    )
+    .join("");
   const items = recipes
     .map(
       (r) =>
@@ -195,6 +202,8 @@ export function renderIndex(recipes) {
 <title>レシピカード</title><style>${THEME_CSS}
 body{padding:28px 20px 40px;max-width:640px;margin:0 auto}
 h1{font-size:26px;margin:4px 0 6px}
+h2{font-size:16px;color:var(--sub);margin:22px 0 10px}
+.menus{margin-bottom:6px}
 p{color:var(--sub);font-size:14px;line-height:1.7;margin:0 0 18px}
 ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 a{position:relative;display:flex;flex-direction:column;gap:4px;padding:14px 36px 14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-decoration:none}
@@ -206,6 +215,6 @@ a:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .go{position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--accent-ink);font-size:22px}
 </style></head><body><main>
 <h1>レシピカード</h1>
-<ul>${items}</ul>
+${menuItems ? `<h2>献立</h2><ul class="menus">${menuItems}</ul><h2>料理</h2>` : ""}<ul>${items}</ul>
 </main></body></html>`;
 }
