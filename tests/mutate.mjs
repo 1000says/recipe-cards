@@ -58,10 +58,16 @@ const MUTANTS_ALL = [
   { name: "カード: 飛び先の上の余白を外す（実画面の深いリンク）", file: "src/look.js", from: "html:has(.jump){scroll-padding-top:128px;", to: "html:has(.jump){scroll-padding-top:0;", test: "browser" },
   { name: "カード: 手順の行の飛び先に余白を二重に足す", file: "src/look.js", from: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}", to: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:128px}", test: "unit" },
   { name: "カード: 戻るバーを出さない（実画面）", file: "src/render.js", from: "${renderBackBar(home)}", to: "", test: "browser" },
-  { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{order:2;flex:0 1 440px;padding:4px 8px}", to: ".segs{order:2;flex:0 1 440px;padding:6px 8px}", test: "unit" },
+  { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{padding-top:2px;padding-bottom:2px}", to: ".segs{padding-top:4px;padding-bottom:4px}", test: "unit" },
+  { name: "献立: 横向きのバーの段の余白の上書きを外す", file: "src/menu.js", from: "@media (max-height:500px) and (min-width:480px){.segs{padding-top:2px;padding-bottom:2px}}", to: "", test: "unit" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
 ];
 const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;
+// 0 件で「全変異を検出」と出さない（引数の誤り "--only unit" 等で恒真になるのを防ぐ・CE-04b ⑨）
+if (MUTANTS.length === 0) {
+  console.error(`変異が 0 件（引数 "${ONLY}" は unit / browser のどちらか）`);
+  process.exit(2);
+}
 
 let survived = 0;
 for (const m of MUTANTS) {
