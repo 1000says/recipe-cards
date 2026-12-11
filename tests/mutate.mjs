@@ -23,7 +23,7 @@ const MUTANTS_ALL = [
   { name: "人数連動の丸めを変える", file: "src/render.js", from: "Math.round(b*serv/base*10)/10", to: "Math.round(b*serv/base)", test: "browser" },
   { name: "人数連動を止める", file: "src/render.js", from: "e.textContent=Math.round", to: "void Math.round", test: "browser" },
   { name: "ダークの背景を消す", file: "src/render.js", from: "--bg:#17140f;", to: "", test: "browser" },
-  { name: "CSP のハッシュを外す", file: "src/worker.js", from: "SCRIPT_HASHES.join(\" \")", to: "\"'none'\"", test: "browser" },
+  { name: "CSP のハッシュを外す", file: "src/worker.js", from: "hashes.join(\" \")", to: "\"'none'\"", test: "browser" },
   { name: "手順の文面を変える", file: "recipes/jerusalem-artichoke.json", from: "長ねぎも加えて焼く", to: "長ねぎも加えて炒める", test: "unit" },
   { name: "分量を変える", file: "recipes/pork-roast.json", from: "\"amount\": 8,", to: "\"amount\": 9,", test: "unit" },
   { name: "献立: hash の照合を外す", file: "src/menu.js", from: "if (it.hash !== textHash(text))", to: "if (false)", test: "unit" },
