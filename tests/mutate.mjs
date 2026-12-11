@@ -52,6 +52,7 @@ const MUTANTS_ALL = [
   { name: "カード: 狭い画面で切り替えの余白を詰めない", file: "src/look.js", from: ".jump a{padding:2px 1px}", to: "", test: "unit" },
   { name: "カード: 材料のアイコンを献立のかごと違う形に戻す", file: "src/look.js", from: 'ing: \'<path d="M3 9h18l-2 11H5L3 9zM8 9l4-6 4 6"/>\'', to: 'ing: \'<path d="M5 8h14l-1.5 11h-11zM9 8V6a3 3 0 016 0v2"/>\'', test: "unit" },
   { name: "見た目: 調理モードのスイッチを 44px に戻す", file: "src/look.js", from: ".sw{min-height:48px}", to: "", test: "unit" },
+  { name: "カード: 手順の行の飛び先に余白を二重に足す", file: "src/look.js", from: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}", to: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:128px}", test: "unit" },
   { name: "カード: 戻るバーを出さない（実画面）", file: "src/render.js", from: "${renderBackBar(home)}", to: "", test: "browser" },
   { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{order:2;flex:0 1 440px;padding:4px 8px}", to: ".segs{order:2;flex:0 1 440px;padding:6px 8px}", test: "unit" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },

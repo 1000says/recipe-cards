@@ -47,7 +47,7 @@ export const CARD_NAV_CSS = `
 @media (min-width:720px){.jump{max-width:680px;margin:0 auto}}
 @media (max-width:359.98px){.jump{gap:2px;padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}.jump a{padding:2px 1px}}
 html:has(.jump){scroll-padding-top:128px;scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}
-html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:128px}
+html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}
 @media (max-height:500px){.appbar:has(.jump){position:static}html:has(.jump){scroll-padding-top:0;scroll-padding-bottom:calc(64px + env(safe-area-inset-bottom))}html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}}
 .cbar{position:fixed;z-index:4;left:0;right:0;bottom:0;display:flex;gap:12px;padding:8px max(16px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--card);border-top:1px solid var(--edge)}
 .cb{flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 12px;border-radius:10px;border:1.5px solid var(--accent-ink);background:var(--card);color:var(--accent-ink);font-size:1rem;font-weight:700;text-decoration:none;cursor:pointer;touch-action:manipulation;font-family:inherit}

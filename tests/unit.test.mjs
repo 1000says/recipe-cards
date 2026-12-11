@@ -416,6 +416,9 @@ test("ナビ: 料理カードの上端の切り替えは材料・下処理・作
   assert.match(h, /\.jump\{display:grid;grid-template-columns:repeat\(4,1fr\)/);
   assert.match(h, /\.jump a\{[^}]*min-height:48px/);
   assert.match(h, /html:has\(\.jump\)\{scroll-padding-top:128px;scroll-padding-bottom:calc\(80px \+ env\(safe-area-inset-bottom\)\)\}/);
+  // 手順の行（#step-n・#prep-n）は html の余白だけで止める（行の scroll-margin を足すと 256px の位置に止まる・@uiux-reviewer 再確認 minor 3）
+  assert.equal((h.match(/html:has\(\.jump\) ul\.prep li,html:has\(\.jump\) ol\.steps li\{scroll-margin-top:0\}/g) ?? []).length, 2, "縦と横向きの両方で 0");
+  assert.doesNotMatch(h, /html:has\(\.jump\) ol\.steps li\{scroll-margin-top:[1-9]/);
   assert.match(h, /@media \(max-height:500px\)\{\.appbar:has\(\.jump\)\{position:static\}/);
   // 幅 320px でも「ポイント」（約 15.9px × 4 字）が省略されないよう、360px 未満では余白だけを詰める（文字は .9375rem のまま・算出・実画面テストで確かめる）
   assert.match(h, /@media \(max-width:359\.98px\)\{\.jump\{gap:2px;[^}]*\}\.jump a\{padding:2px 1px\}\}/);
