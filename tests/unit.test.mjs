@@ -1,7 +1,7 @@
 // node --test で実行する単体テスト（依存パッケージなし）。
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,6 +13,16 @@ const LEGACY_SLUGS = ["pork-roast", "jerusalem-artichoke", "komatsuna-peas-salad
 // 公開済みの料理カード（Todoist のコメントにリンク済み＝消さない・変えない）
 const PUBLISHED = [...LEGACY_SLUGS, "morocco-ingen-goma-ae", "pork-apple-rosemary", "horse-tartare", "trevis-coppa-salad", "aji-carpaccio", "zucchini-frittata"];
 const MENU = "2026-12-11-dinner";
+// menus/ にある献立の全件。献立チャットの登録で 2 件目以降が足されても、試験が件数を前提にしないように使う。
+const ALL_MENUS = readdirSync(new URL("../menus/", import.meta.url)).filter((f) => f.endsWith(".json")).sort()
+  .map((f) => JSON.parse(readFileSync(new URL(`../menus/${f}`, import.meta.url), "utf8")));
+const MENU_SLUGS = new Set(ALL_MENUS.map((x) => x.slug));
+// その料理を含む最新の献立（日付が新しい順・同じ日は夕・昼・朝の順＝docs の仕様）。無ければ null
+const MEAL_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
+const latestWith = (slug) => ALL_MENUS.filter((x) => x.dishes.some((d) => d.recipe === slug))
+  .sort((a, b) => b.date.localeCompare(a.date) || MEAL_ORDER[b.meal] - MEAL_ORDER[a.meal])[0] ?? null;
+// 「12月11日の夕食」（曜日を除く）。MENU だけのときは手書きの値と照合し、写しの誤りも捕まえる
+const shortOf = (mm) => (mm.slug === MENU ? "12月11日の夕食" : menuTitle(mm).replace(/（.）/, ""));
 const legacyDir = new URL("./legacy/", import.meta.url);
 
 build();
@@ -434,8 +444,9 @@ test("ナビ: 料理カードの下端の戻るバーは、その料理を含む
   const m = readMenu();
   const back = (s) => PAGES[s].match(/<a class="ib back" id="nav-back" href="([^"]+)" aria-label="([^"]+)"/).slice(1);
   for (const d of m.dishes) {
-    assert.deepEqual(back(d.recipe), [`/${MENU}`, "12月11日の夕食へ戻る"], d.recipe);
-    assert.match(PAGES[d.recipe], new RegExp(`</main><p class="sr" id="live" aria-live="polite"></p><div class="cbar" id="cbar"><a class="cb solid home" href="/${MENU}" data-home="back">12月11日の夕食へ戻る</a></div>`), `${d.recipe} の戻るバー（main の後ろ＝本文の下の余白の対象）`);
+    const home = latestWith(d.recipe);
+    assert.deepEqual(back(d.recipe), [`/${home.slug}`, `${shortOf(home)}へ戻る`], d.recipe);
+    assert.match(PAGES[d.recipe], new RegExp(`</main><p class="sr" id="live" aria-live="polite"></p><div class="cbar" id="cbar"><a class="cb solid home" href="/${home.slug}" data-home="back">${shortOf(home)}へ戻る</a></div>`), `${d.recipe} の戻るバー（main の後ろ＝本文の下の余白の対象）`);
   }
   assert.deepEqual(back("pork-roast"), ["/", "一覧へ戻る"]);
   assert.match(PAGES["pork-roast"], /<div class="cbar" id="cbar"><a class="cb solid home" href="\/">一覧へ戻る<\/a><\/div>/, "献立に入っていない料理は一覧へ戻る（?from で書き換えない）");
@@ -447,7 +458,10 @@ test("ナビ: 料理カードの下端の戻るバーは、その料理を含む
   assert.match(h, /html\.lock \.cbar\{display:none\}/);
   // 献立ページの料理へのリンクは ?from= で戻る先を渡す
   for (const d of m.dishes) assert.ok(PAGES[MENU].includes(`href="/${d.recipe}?from=${MENU}"`), d.recipe);
-  assert.match(PAGES["aji-carpaccio"], /data-menus="\{&quot;2026-12-11-dinner&quot;:&quot;12月11日の夕食&quot;\}"/);
+  // data-menus はその料理を含む献立の全件（新しい順）。MENU だけのときは従来の文字列そのもの
+  const ajiMenus = ALL_MENUS.filter((x) => x.dishes.some((d) => d.recipe === "aji-carpaccio"))
+    .sort((a, b) => b.date.localeCompare(a.date) || MEAL_ORDER[b.meal] - MEAL_ORDER[a.meal]);
+  assert.ok(PAGES["aji-carpaccio"].includes(`data-menus="{${ajiMenus.map((x) => `&quot;${x.slug}&quot;:&quot;${shortOf(x)}&quot;`).join(",")}}"`), "aji-carpaccio の data-menus");
   return worker.fetch(new Request(`https://recipe-cards.alook-gws.workers.dev/aji-carpaccio?from=${MENU}`)).then((r) => assert.equal(r.status, 200));
 });
 
@@ -475,7 +489,8 @@ test("ナビ: ?from=<献立> で、上端の戻ると下端の戻るバーの行
   // 料理が 2 つの献立に入っている場面を作る（献立はいま 1 件なので、data-menus に架空の 2 件目を足す）。
   // 照合に通る ?from なら、上端の戻ると下端の戻るバーの両方を、既定（最新の献立）から ?from の献立へ書き換える
   const OTHER = "2026-12-04-dinner";
-  const two = PAGES["aji-carpaccio"].replace(`data-menus="{&quot;${MENU}&quot;:&quot;12月11日の夕食&quot;}"`, `data-menus="{&quot;${MENU}&quot;:&quot;12月11日の夕食&quot;,&quot;${OTHER}&quot;:&quot;12月4日の夕食&quot;}"`);
+  const home = latestWith("aji-carpaccio");  // ?from が使えないときの戻る先（MENU だけなら MENU）
+  const two = PAGES["aji-carpaccio"].replace(/data-menus="\{[^"]*\}"/, `data-menus="{&quot;${MENU}&quot;:&quot;12月11日の夕食&quot;,&quot;${OTHER}&quot;:&quot;12月4日の夕食&quot;}"`);
   assert.notEqual(two, PAGES["aji-carpaccio"], "data-menus の形が変わった（テストの前提）");
   const ok = runNav(two, `?from=${OTHER}`);
   assert.equal(ok.back.href, `/${OTHER}`);
@@ -484,11 +499,15 @@ test("ナビ: ?from=<献立> で、上端の戻ると下端の戻るバーの行
   assert.deepEqual(ok.homes.map((a) => [a.href, a.textContent]), [[`/${OTHER}`, "12月4日の夕食へ戻る"]], "戻るバーも同じ献立へ");
   const same = runNav(PAGES["aji-carpaccio"], `?from=${MENU}`);
   assert.deepEqual(same.homes.map((a) => [a.href, a.textContent]), [[`/${MENU}`, "12月11日の夕食へ戻る"]]);
+  if (home.slug !== MENU) {  // 新しい献立が足されたとき: ?from が無ければ最新の献立へ
+    const dflt = runNav(PAGES["aji-carpaccio"], "");
+    assert.deepEqual(dflt.homes.map((a) => [a.href, a.textContent]), [[`/${home.slug}`, `${shortOf(home)}へ戻る`]]);
+  }
   // 形が違う・この料理を含まない献立・ドメインの外は書き換えない
   for (const q of ["?from=//evil.example", "?from=2026-12-12-dinner", "?from=javascript:alert(1)"]) {
     const ng = runNav(PAGES["aji-carpaccio"], q);
-    assert.equal(ng.back.href, `/${MENU}`, q);
-    assert.deepEqual(ng.homes.map((a) => a.textContent), ["12月11日の夕食へ戻る"], q);
+    assert.equal(ng.back.href, `/${home.slug}`, q);
+    assert.deepEqual(ng.homes.map((a) => a.textContent), [`${shortOf(home)}へ戻る`], q);
     assert.equal(ng.span.textContent, "", q);
   }
   // 献立に入っていない料理は ?from があっても一覧へ戻る（data-menus が空）
@@ -585,11 +604,11 @@ test("見た目: 色の変数は THEME_CSS と MENU_CSS だけが持ち、後ろ
   assert.doesNotMatch(LOOK_CSS + CARD_NAV_CSS, /:root|--[\w-]+:#/, "層に色の変数がある");
   for (const [name, html] of [...Object.entries(PAGES), ["index", INDEX]]) {
     const n = (html.match(/:root\{/g) ?? []).length;
-    assert.equal(n, name === MENU ? 4 : 2, `${name} の :root の数（ライトとダーク × THEME［＋MENU］）`);
+    assert.equal(n, MENU_SLUGS.has(name) ? 4 : 2, `${name} の :root の数（ライトとダーク × THEME［＋MENU］）`);
     // 層はページの CSS の最後にある
     const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
     assert.ok(css.trimEnd().endsWith(LOOK_CSS.trim()), `${name} の CSS の最後が見た目の層でない`);
-    assert.equal(css.includes(CARD_NAV_CSS.trim()), name !== MENU && name !== "index", `${name} の切り替えと戻るバーの CSS（料理カードだけ）`);
+    assert.equal(css.includes(CARD_NAV_CSS.trim()), !MENU_SLUGS.has(name) && name !== "index", `${name} の切り替えと戻るバーの CSS（料理カードだけ）`);
   }
 });
 

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "prod-card",
+    "width": 360,
+    "scheme": "light",
+    "url": "https://recipe-cards.alook-gws.workers.dev/pork-apple-rosemary?from=2026-12-11-dinner",
+    "title": "豚ロースのソテー りんごとローズマリーのソース",
+    "viewport": "360x740",
+    "pageHeight": 2500,
+    "chars": 628,
+    "fontMedian": 16.8,
+    "bodyFontMedian": 15.2,
+    "fontMin": 13,
+    "under14": 8.8,
+    "under12": 0,
+    "lineHeightBody": 1.7,
+    "contrastFail": 0,
+    "contrastMin": 5.79,
+    "contrastMedian": 14.67,
+    "contrastUnknown": 0,
+    "contrastFailSamples": [],
+    "controls": 9,
+    "under44": 1,
+    "under24": 0,
+    "under44Samples": [
+      "on 24×24"
+    ],
+    "firstChars": 228,
+    "firstControls": 7,
+    "topBand": 61,
+    "bottomBand": 0,
+    "bandCover": 8.2,
+    "bottomNavLinks": 0,
+    "leftPad": 20,
+    "rightPad": 23.69,
+    "menu": {
+      "x": "右",
+      "y": "上",
+      "w": 48,
+      "h": 48,
+      "label": "メニューを開く"
+    }
+  }
+]
