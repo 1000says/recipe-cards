@@ -120,7 +120,7 @@ npx wrangler@4 deploy   # [build] で scripts/build.mjs が走り、recipes/ か
 デプロイの前に、いま本番で動いている版の ID を控えます。
 
 ```bash
-npx wrangler@4 deployments list   # 一番上が現在の版。Version ID を控える
+npx wrangler@4 deployments status   # 現在の版を直接示す。Version ID を控える（list は古い順で、一番上は現在の版ではない）
 ```
 
 表示がおかしいときは、控えた版へ戻します。戻した後に一覧と各 URL を開いて確かめます。
