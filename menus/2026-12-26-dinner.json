@@ -1,0 +1,55 @@
+{
+  "slug": "2026-12-26-dinner",
+  "date": "2026-12-26",
+  "meal": "dinner",
+  "lead": "ラムのチンジャオロースを主菜にした、中華寄りの一汁三菜です。味付けは主菜の甘辛、副菜の塩と辛み、黒酢の酸味、塩味のスープで重ならないように分けています。",
+  "servings": 2,
+  "dishes": [
+    { "recipe": "lamb-chinjao-roosu", "label": "ラム" },
+    { "recipe": "mushroom-garlic-pepper", "label": "茸" },
+    { "recipe": "celery-paprika-kurozu", "label": "菜" },
+    { "recipe": "nameko-enoki-soup", "label": "汁" }
+  ],
+  "timeline": [
+    {
+      "phase": "下準備",
+      "items": [
+        { "dish": "celery-paprika-kurozu", "prep": 1, "hash": "3fe81399" },
+        { "dish": "mushroom-garlic-pepper", "prep": 1, "hash": "99d8d8e2" },
+        { "dish": "nameko-enoki-soup", "prep": 1, "hash": "00512df8" },
+        { "dish": "lamb-chinjao-roosu", "prep": 1, "hash": "45675751" },
+        { "dish": "lamb-chinjao-roosu", "prep": 2, "hash": "863eb3f1" },
+        { "dish": "lamb-chinjao-roosu", "step": 1, "hash": "e879a492" },
+        { "dish": "lamb-chinjao-roosu", "step": 2, "hash": "298c9d7a", "note": "休ませている間に、セロリの塩もみと他の下準備を進める" },
+        { "dish": "celery-paprika-kurozu", "step": 1, "hash": "532afdb6" }
+      ]
+    },
+    {
+      "phase": "調理",
+      "items": [
+        { "dish": "mushroom-garlic-pepper", "step": 1, "hash": "3362e648" },
+        { "dish": "mushroom-garlic-pepper", "step": 2, "hash": "1f6a9e28" },
+        { "dish": "mushroom-garlic-pepper", "step": 3, "hash": "07eba392" },
+        { "dish": "lamb-chinjao-roosu", "step": 3, "hash": "7396747a" },
+        { "dish": "lamb-chinjao-roosu", "step": 4, "hash": "f359963e" },
+        { "dish": "lamb-chinjao-roosu", "step": 5, "hash": "f5a5fd5c" },
+        { "dish": "lamb-chinjao-roosu", "step": 6, "hash": "09c0abbd" },
+        { "dish": "nameko-enoki-soup", "step": 1, "hash": "9ecdaa76" },
+        { "dish": "nameko-enoki-soup", "step": 2, "hash": "74d878ea" }
+      ]
+    },
+    {
+      "phase": "仕上げ",
+      "items": [
+        { "dish": "celery-paprika-kurozu", "step": 2, "hash": "e4562a95" },
+        { "dish": "nameko-enoki-soup", "step": 3, "hash": "07809216" }
+      ]
+    }
+  ],
+  "stock": [
+    { "name": "なめこ", "expires_on": "2026-12-27", "note": "全量を使う" },
+    { "name": "茶えのき", "expires_on": "2026-12-27", "note": "半量を使う" },
+    { "name": "マッシュルーム", "expires_on": "2026-12-28", "note": "全量を使う" }
+  ],
+  "issued_at": "2026-12-26"
+}
