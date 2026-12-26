@@ -6,9 +6,9 @@
   "servings": 2,
   "dishes": [
     { "recipe": "lamb-chinjao-roosu", "label": "ラム" },
-    { "recipe": "mushroom-garlic-pepper", "label": "茸" },
-    { "recipe": "celery-paprika-kurozu", "label": "菜" },
-    { "recipe": "nameko-enoki-soup", "label": "汁" }
+    { "recipe": "mushroom-garlic-pepper", "label": "きのこ" },
+    { "recipe": "celery-paprika-kurozu", "label": "セロリ" },
+    { "recipe": "nameko-enoki-soup", "label": "なめこ" }
   ],
   "timeline": [
     {
