@@ -1,9 +1,9 @@
-// 献立ページのサイドバー形式（改訂案 docs/menu-pages-v1.5-draft.md のサンプル・2026-12-26・評価待ち）。
-// 本番の献立ページ（src/menu.js の renderMenu）は変えない。ビルドの --preview と、プレビュー専用の Worker だけが使う。
+// 献立ページの HTML（サイドバー形式）。構成と標準は docs/menu-pages.md 2 章・9 章。
 //
 // 1 ページの中に「全体」と料理ごとの表示を全部書き出し、スクリプトが 1 つだけを見せる。
 // 切り替えは <nav> のリンク 1 組。広い画面では左の常設サイドバー、狭い画面では上端の等分の切り替えに見せ方だけを変える。
 // スクリプトが無ければ全部が縦に並び、切り替えはページ内のリンクとして働く。
+// 献立チャットのアプリ（01_Recipe の menu_today.py）がこの HTML を読む。読む印は menuData の所に書いてある。
 
 import { NAV_JS, renderAppbar, renderWakeTool } from "./nav.js";
 import { aggregate, course, expiryLabel, icon, ingredientKey, MAX_SERVINGS, MENU_CSS, menuTitle, MIN_SERVINGS, SEASONINGS } from "./menu.js";
@@ -15,6 +15,8 @@ export const viewId = (slug) => `d-${slug}`;
 
 // 色は MENU_CSS の変数だけを使う。常設のサイドバーは幅 840px 以上かつ高さ 501px 以上。
 const WIDE = "(min-width:840px) and (min-height:501px)";
+// 段取りと材料を 2 列に並べる幅
+const TWO = "(min-width:1200px) and (min-height:501px)";
 export const SB_CSS = `
 :root{--ab:61px;--top:122px;--side:272px}
 html{scroll-padding-top:calc(var(--top) + 8px);scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom))}
@@ -48,6 +50,8 @@ html{scroll-padding-top:calc(var(--top) + 8px);scroll-padding-bottom:calc(88px +
 .row .txt{word-break:normal;overflow-wrap:break-word}
 .dv .pt{margin:0;padding:14px 16px;border:1px solid var(--edge);border-radius:12px;background:var(--card)}
 .dv .from{color:var(--sub);font-size:.9375rem;margin:10px 0 0}
+.alert ul{display:flex;flex-wrap:wrap;gap:0 14px}
+.nb{white-space:nowrap}
 .gap{padding:0 14px;border-left:3px dotted var(--edge);margin-left:24px}
 .gap.now{margin-left:0;border:2px solid var(--accent-ink);border-radius:12px;background:var(--next)}
 .lk{display:inline-flex;align-items:center;gap:4px;min-height:48px;color:var(--accent-ink);font-weight:700}
@@ -56,6 +60,11 @@ body{line-break:strict}
 @media (max-width:429.98px){.dock{gap:8px}.dock .btn{padding:0 12px}.dock #go-next{min-width:0}.dock:has(#undo:not([hidden])) .dc{display:none}.dock:has(#undo:not([hidden])) #go-next{flex:1}}
 @media (max-width:1199.98px){html.stick .tabs{position:sticky;top:calc(var(--top) + 6px);z-index:3;box-shadow:0 0 0 6px var(--bg)}html.stick:has(#all:not([hidden])){scroll-padding-top:calc(var(--top) + 76px)}}
 @media (max-height:500px){:root{--ab:0px;--top:60px}.appbar{position:static}.views{padding-top:4px;padding-bottom:4px}.views a{min-height:48px}}
+/* 1 列の画面では、長さの決まらない説明文を手順の後ろへ回し、上を詰める（最初の画面に段取りを出す） */
+@media not all and ${TWO}{#all{display:flex;flex-direction:column}#all>*{min-width:0}#all>.lead{order:1;margin-top:24px}#all>.alert{margin-top:8px}#all>.slot>.tools{margin-top:10px}#all>.tabs{margin-top:12px}#all h2.phase{margin-top:14px}#hd:not(.sr){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px}#hd h1{order:-1;margin:0}}
+@media (max-width:599.98px){#hd .kicker{display:none}#all>.alert{padding:6px 12px}#all>.slot>.tools{margin-top:8px;padding:6px 0}#all>.tabs{margin-top:8px}#all .pg:first-child h2.phase{margin-top:10px}}
+/* Safari のバーが出た低い画面では、上端のバーと同じ題を画面から外す（読み上げには残す）。低いかどうかは開いたときに決める（下の stick） */
+html.low #hd h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}html.low #all>.alert{margin-top:2px}html.low #all>.slot>.tools{row-gap:0;padding:4px 0}html.low #all .pg:first-child h2.phase{margin-top:4px}
 @media ${WIDE}{
 :root{--top:61px}
 .appbar{border-bottom:1px solid var(--edge)}
@@ -75,16 +84,16 @@ body{line-break:strict}
 .dock{left:var(--side);padding-left:28px;padding-right:28px}
 .wrap{padding-left:28px;padding-right:28px}
 }
-@media (min-width:1200px) and (min-height:501px){
+@media ${TWO}{
 .wrap{max-width:1160px;margin:0}
 .two{display:grid;grid-template-columns:340px minmax(0,1fr);gap:36px;align-items:start}
-#p-ings{grid-column:1;grid-row:1}#p-steps{grid-column:2;grid-row:1}
-#p-ings h2.sec{margin-top:18px}
+#panel-ings{grid-column:1;grid-row:1}#panel-steps{grid-column:2;grid-row:1}
+#panel-ings h2.sec{margin-top:18px}
 .secs{display:none}
 #all .tabs{display:none}
-#p-ings[hidden],#p-steps[hidden]{display:block!important}
+#panel-ings[hidden],#panel-steps[hidden]{display:block!important}
 }
-@media (max-width:359.98px){.views ul{gap:3px}.views{padding-left:4px;padding-right:4px}.tabs .ico{display:inline-block}.dock .dc{display:block}}
+@media (max-width:359.98px){.views ul{gap:3px}.views{padding-left:4px;padding-right:4px}.dock .dc{display:block}}
 @media (forced-colors: active){.views a[aria-current]{outline:3px solid CanvasText;outline-offset:-3px}}`;
 
 const SB_JS = `
@@ -95,7 +104,7 @@ function off(b,v){b.setAttribute('aria-disabled',v?'true':'false')}
 function sticky(){const s=getComputedStyle(bar).position==='sticky'?bar.offsetHeight:0;doc.style.setProperty('--ab',s+'px');doc.style.setProperty('--top',s+(wide.matches?0:nav.offsetHeight)+'px')}
 sticky();addEventListener('resize',sticky);
 // タブを固定するかは、開いたときと幅が変わったときだけ決める（Safari のバーの出し入れで高さが変わる途中に切り替えない）
-let iw=0;function stick(){if(innerWidth!==iw){iw=innerWidth;doc.classList.toggle('stick',innerHeight>=720)}}stick();addEventListener('resize',stick);
+let iw=0;function stick(){if(innerWidth!==iw){iw=innerWidth;doc.classList.toggle('stick',innerHeight>=720);doc.classList.toggle('low',innerWidth<600&&innerHeight<=760)}}stick();addEventListener('resize',stick);
 const tl=document.querySelector('.tabs'),head=()=>Math.max(0,bar.getBoundingClientRect().bottom,wide.matches?0:nav.getBoundingClientRect().bottom);
 // 段取り／材料のタブは、上端に張り付いている間だけ帯に数える
 const stuck=()=>{const b=tl.getBoundingClientRect();return b.height>0&&getComputedStyle(tl).position==='sticky'&&b.top<=head()+7},topEdge=()=>stuck()?tl.getBoundingClientRect().bottom:head();
@@ -106,7 +115,7 @@ function tab(t,focus){const s=stuck()&&t.getAttribute('aria-selected')!=='true';
 tabs.forEach((t,i)=>{t.addEventListener('click',()=>tab(t));t.addEventListener('keydown',e=>{const k={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];if(k!==undefined){e.preventDefault();tab(tabs[k],true)}})});
 
 // 完了のチェック: 段取りの行と料理の行は同じ印（data-i）で、状態は 1 つ
-const KEY='rc-sb-menu:'+root.dataset.slug,rows=[...document.querySelectorAll('#all .row')],allRows=[...document.querySelectorAll('.row')];
+const KEY='rc-menu:'+root.dataset.slug,rows=[...document.querySelectorAll('#all .row')],allRows=[...document.querySelectorAll('.row')];
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');return new Set(Array.isArray(v)?v.filter(x=>rows.some(r=>r.dataset.i===x)):[])}catch(e){return new Set()}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify([...done]))}catch(e){}}
 let done=load(),serv=base,next=null,undoId=null,view='all';const dec=$('dec'),inc=$('inc'),gn=$('go-next'),ub=$('undo');
@@ -161,17 +170,17 @@ addEventListener('popstate',()=>{if(cf.open)cf.close('no');const {v,el}=find(loc
 setServ(base);{const {v,el}=find(location.hash);show(v,el,{top:true});if(!el&&done.size&&next)next.scrollIntoView({block:'center'})}label();`;
 
 /**
- * サイドバー形式の献立ページの HTML を返す。
+ * 献立ページの HTML を返す。
  * @param {object} m 検証済みの献立
  * @param {Record<string, object>} recipes slug → 検証済みのレシピ
  * @returns {string}
  */
-export function renderMenuSidebar(m, recipes) {
+export function renderMenu(m, recipes) {
   const title = menuTitle(m);
   const short = title.replace(/（.）/, "");
   const cls = Object.fromEntries(m.dishes.map((d, i) => [d.recipe, `d${i}`]));
   const label = Object.fromEntries(m.dishes.map((d) => [d.recipe, d.label]));
-  const dn = (slug) => `<span class="dn ${cls[slug]}">${esc(label[slug])}</span>`;
+  const dn = (slug) => `<span class="dn tag ${cls[slug]}">${esc(label[slug])}</span>`;
   const g = (amount, unit) => `<span data-g="${Math.round(amount * 1000) / 1000}" data-u="${esc(unit)}">${esc(formatAmount(amount, unit))}</span>`;
   const stock = new Map((m.stock ?? []).map((s) => [s.name, s]));
   const agg = aggregate(m, recipes);
@@ -221,7 +230,7 @@ export function renderMenuSidebar(m, recipes) {
   const aggHtml = `<table>${sorted.filter((r) => !SEASONINGS.has(r.name)).map(aggRow).join("")}</table>${seas.length ? `<details><summary class="sub">調味料・油（${seas.length}品）</summary><table>${seas.map(aggRow).join("")}</table></details>` : ""}`;
   const soon = agg.map((row) => ({ row, e: expiryLabel(m.date, stock.get(row.name)?.expires_on) })).filter((x) => x.e?.soon);
   const alert = soon.length
-    ? `<section class="alert" aria-labelledby="h-soon"><h2 class="ph" id="h-soon">${icon("clock")}期限が近い在庫を使います</h2><ul role="list">${soon.map((x) => `<li><b>${esc(x.row.name)}</b> ${esc(formatAmount(x.row.amount, x.row.unit))}（${m.servings}人分・${esc(x.e.text)}）</li>`).join("")}</ul></section>`
+    ? `<section class="alert" id="soon" aria-labelledby="h-soon"><h2 class="ph" id="h-soon">${icon("clock")}<span>期限が近い在庫を使います<span class="nb">（${m.servings}人分）</span></span></h2><ul role="list">${soon.map((x) => `<li><b>${esc(x.row.name)}</b> ${esc(formatAmount(x.row.amount, x.row.unit))}・${esc(x.e.text.replace(/^期限 /, ""))}</li>`).join("")}</ul></section>`
     : "";
 
   // 料理ごとの表示
@@ -269,13 +278,17 @@ export function renderMenuSidebar(m, recipes) {
     .map((d) => item(viewId(d.recipe), { c: course(recipes[d.recipe]), name: d.label, long: recipes[d.recipe].title, ico: "dish", dish: cls[d.recipe] }))
     .join("")}</ul></nav>`;
 
+  // アプリが読む料理の一覧（表示しない）。main の data-*、ul.dishes の a[href]・.tag・.t・.c、#panel-ings の表の
+  // .tag・.exp・.snote・data-g／data-u を menu_today.py が読む。名前を変えるときは先にアプリの側を直す
+  const menuData = `<ul class="dishes" hidden>${m.dishes.map((d) => `<li><a href="/${esc(d.recipe)}"><span class="tag">${esc(d.label)}</span><span class="t">${esc(recipes[d.recipe].title)}</span><span class="c">${esc(course(recipes[d.recipe]))}</span></a></li>`).join("")}</ul>`;
+
   const tools = `<div class="tools" id="tools"><div class="tool" role="group" aria-labelledby="h-serv"><span class="lb" id="h-serv">${icon("people")}人数</span><div class="scale"><button type="button" id="dec" aria-label="人数を減らす">−</button><span class="val sv" aria-live="polite">${m.servings}人分</span><button type="button" id="inc" aria-label="人数を増やす">＋</button></div></div>${renderWakeTool()}<p class="svnote" id="svnote" hidden>完了にした手順は、変える前の人数で作っています。</p></div>`;
-  const tabs = `<div class="tabs" role="tablist" aria-label="全体の表示"><button type="button" role="tab" id="tab-steps" aria-controls="p-steps" aria-selected="true">${icon("steps")}段取り<span class="n" id="mini-cnt">0/${n}</span></button><button type="button" role="tab" id="tab-ings" aria-controls="p-ings" aria-selected="false" tabindex="-1">${icon("basket")}材料と在庫<span class="n">${agg.length}</span></button></div>`;
+  const tabs = `<div class="tabs" role="tablist" aria-label="全体の表示"><button type="button" role="tab" id="tab-steps" aria-controls="panel-steps" aria-selected="true">${icon("steps")}段取り<span class="n" id="mini-cnt">0/${n}</span></button><button type="button" role="tab" id="tab-ings" aria-controls="panel-ings" aria-selected="false" tabindex="-1">${icon("basket")}材料と在庫<span class="n">${agg.length}</span></button></div>`;
 
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title><style>${MENU_CSS}${SB_CSS}
-</style><noscript><style>[data-view][hidden],#p-ings[hidden]{display:block!important}.tabs,.dock,#reset,.scale button{display:none!important}</style></noscript></head><body>
+</style><noscript><style>[data-view][hidden],#panel-ings[hidden]{display:block!important}.tabs,.dock,#reset,.scale button{display:none!important}</style></noscript></head><body>
 ${renderAppbar({ back: { href: "/", label: "一覧" }, title: short })}
 <div class="shell">${nav}
 <div class="wrap"><main id="menu" data-slug="${esc(m.slug)}" data-base="${m.servings}" data-date="${esc(m.date)}" data-meal="${esc(m.meal)}" data-dishes="${esc(m.dishes.map((d) => d.recipe).join(" "))}">
@@ -283,10 +296,11 @@ ${renderAppbar({ back: { href: "/", label: "一覧" }, title: short })}
 <section id="all" data-view="all" aria-label="献立全体">
 <p class="lead">${esc(m.lead)}</p>${alert}<div class="slot">${tools}</div>
 ${tabs}
-<div class="two"><section id="p-steps" role="tabpanel" aria-labelledby="tab-steps">${phases}<button type="button" class="btn quiet reset" id="reset">チェックをすべて外す</button></section>
-<section id="p-ings" role="tabpanel" aria-labelledby="tab-ings" hidden><h2 class="sec">材料の合計（${sv}）</h2>${aggHtml}<p class="foot">料理をまたいで合算しています。期限の印は${esc(title.replace(/の.+$/, ""))}が基準です。期限の記録が無い材料には印を付けていません。</p></section></div>
+<div class="two"><section id="panel-steps" role="tabpanel" aria-labelledby="tab-steps">${phases}<button type="button" class="btn quiet reset" id="reset">チェックをすべて外す</button></section>
+<section id="panel-ings" role="tabpanel" aria-labelledby="tab-ings" hidden><h2 class="sec">材料の合計（${sv}）</h2>${aggHtml}<p class="foot">料理をまたいで合算しています。期限の印は${esc(title.replace(/の.+$/, ""))}が基準です。期限の記録が無い材料には印を付けていません。</p></section></div>
 </section>
 ${m.dishes.map(dishView).join("\n")}
+${menuData}
 </main></div></div>
 <div class="dock" id="dock"><div class="thin" role="progressbar" id="pm" aria-label="手順の進み" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="0" aria-valuetext="完了 0 / ${n}"><i></i></div><span class="dc" id="dock-cnt">完了 0 / ${n}</span><button type="button" class="btn quiet" id="undo" hidden>${icon("undo")}<span>元に戻す</span></button><button type="button" class="btn solid" id="go-next"><span class="gi-to">${icon("down")}</span><span class="gi-ok">${icon("check")}</span><span class="gl">いまの手順へ</span></button></div>
 <p class="sr" id="live" aria-live="polite"></p>

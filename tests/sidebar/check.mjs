@@ -1,4 +1,4 @@
-// サイドバー形式のサンプルの実検査（docs/menu-pages-v1.5-draft.md 7 章）。描画した後の実物で測る。
+// 献立ページの実検査（docs/menu-pages.md 13 章）。描画した後の実物で測る。
 // 使い方: npm run test:sidebar（全部の部を並列で流す）／node tests/sidebar/check.mjs <部>（1 つだけ）。--no-shots で画面を撮らない。
 // スクリーンショットは docs/ui4-sidebar/ に出る。
 // 道具の限界: 窓が前面に無いので :focus-visible は発火しない。輪は、同じ宣言をいまの要素に当てて隠れと濃さを測る。
@@ -6,12 +6,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { compile, ORIGIN, SLUG, start } from "./driver.mjs";
+import { compile, ORIGIN, SLUG, start, TIGHT } from "./driver.mjs";
 
 const OUT = fileURLToPath(new URL("../../docs/ui4-sidebar/", import.meta.url));
 const SHOTS = !process.argv.includes("--no-shots");
 mkdirSync(OUT, { recursive: true });
-const PARTS = ["look-light", "look-dark", "state", "keys-phone", "keys-large", "ax"];
+const PARTS = ["first", "look-light", "look-dark", "state", "keys-phone", "keys-large", "ax"];
 const PART = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (PART && !PARTS.includes(PART)) { console.error(`部は ${PARTS.join("・")} のどれか`); process.exit(2); }
 if (!PART) {
@@ -52,9 +52,9 @@ const LIB = `(window.T={
  st(){return{view,hash:location.hash,shown:views.filter(x=>!x.hidden).map(x=>x.id),cur:[...nav.querySelectorAll('[aria-current=page]')].map(a=>a.dataset.v),title:document.title,y:Math.round(scrollY),act:(e=>e.id||(e.closest('.row')?'row:'+e.closest('.row').id:e.dataset&&e.dataset.v?'nav:'+e.dataset.v:e.tagName))(document.activeElement),len:history.length,live:live.textContent,btn:document.querySelector('.gl').textContent,done:[...done].length}}
 },window.errs=[],addEventListener('error',e=>errs.push(e.message)),1)`;
 const size = (w, h) => cmd({ cmd: "size", w, h });
-async function open(hash = "", { keep = false } = {}) {
+async function open(hash = "", { keep = false, slug = SLUG } = {}) {
   if (!keep) { await cmd({ cmd: "load", url: `${ORIGIN}/` }); await ev("(localStorage.clear(),sessionStorage.clear(),1)"); } else await cmd({ cmd: "load", url: `${ORIGIN}/` });
-  await cmd({ cmd: "load", url: `${ORIGIN}/${SLUG}${hash}` });
+  await cmd({ cmd: "load", url: `${ORIGIN}/${slug}${hash}` });
   await ev(SHIM); await ev(LIB); await sleep(60);
 }
 const shot = (n) => (SHOTS ? cmd({ cmd: "shot", out: join(OUT, `${n}.png`) }) : null);
@@ -70,7 +70,7 @@ try {
     await cmd({ cmd: "scheme", v: scheme });
     for (const [name, w, h] of SIZES) {
       await size(w, h);
-      for (const [vn, hash] of [["all", ""], ["ings", "#p-ings"], ["dish", `#${LAMB}`]]) {
+      for (const [vn, hash] of [["all", ""], ["ings", "#panel-ings"], ["dish", `#${LAMB}`]]) {
         await open(hash);
         const id = `${scheme}/${name} ${w}x${h}/${vn}`;
         const o = await ev("({over:document.documentElement.scrollWidth-innerWidth,text:T.text(),edge:T.edge(),hit:T.hit(),clip:T.clip(),fixed:T.fixed(),wide:wide.matches,errs})");
@@ -93,6 +93,29 @@ try {
     }
   }
   await cmd({ cmd: "scheme", v: "light" });
+
+  // 1b. 最初の画面: 段取りの 1 行目が、下端のバーに隠れずに本文 2 行ぶん以上見える（行が短ければ全部）。低い画面と在庫 5 件が重なるときは行の頭まで
+  for (const scheme of PART === "first" ? ["light", "dark"] : []) {
+    await cmd({ cmd: "scheme", v: scheme });
+    for (const slug of [SLUG, "2026-12-11-dinner", TIGHT]) for (const [w, h] of [[390, 844], [390, 664], [360, 740], [360, 640], [430, 932], [768, 1024], [1024, 768], [1280, 800]]) {
+      await size(w, h); await open("", { slug });
+      await ev("($('wake-tool').hidden=false,1)"); // 検査器は Wake Lock を持たないので、対応端末と同じ「調理モード」の行を出す
+      if (slug === TIGHT && h < 700) continue; // 在庫 5 件で Safari のバーも出た画面は基準の外（標準 9.2）
+      const floor = (slug === TIGHT && h < 800 && w < 600) || h === 640 ? 0 : 2; // 低い画面＋在庫 5 件と、360×640 は、行の頭が見えればよい
+      const o = await ev("(()=>{const r=rows[0].getBoundingClientRect(),t=rows[0].querySelector('.txt'),b=t.getBoundingClientRect(),lh=parseFloat(getComputedStyle(t).lineHeight),d=dock.getBoundingClientRect().top;return{top:Math.round(r.top),dock:Math.round(d),lines:+((Math.min(b.bottom,d)-b.top)/lh).toFixed(1),all:+(b.height/lh).toFixed(1)}})()");
+      check(`${scheme}/${w}x${h}/${slug} 最初の画面に段取りの 1 行目が見える（${floor ? `${floor} 行ぶん以上` : "行の頭"}）`, o.top < o.dock - 24 && o.lines >= Math.min(floor, o.all), o);
+      if (slug === TIGHT && w === 390) await shot(`${scheme}-narrow-tight`);
+      if (slug === SLUG && h === 664) await shot(`${scheme}-narrow-low`);
+    }
+  }
+  await cmd({ cmd: "scheme", v: "light" });
+  if (PART === "first") {
+    // Safari のバーが出入りして高さだけが変わっても、題と余白は動かない（送る途中に本文が跳ねない）
+    await size(390, 664); await open("");
+    const top = "[doc.classList.contains('low'),Math.round(rows[0].getBoundingClientRect().top+scrollY)]";
+    const a = await ev(top); await size(390, 800); const b = await ev(top);
+    check("高さだけが変わっても、最初の画面の並びは変わらない", a[0] && b[0] && a[1] === b[1], [a, b]);
+  }
 
   if (PART === "state") {
   // 2. 切り替えの状態（URL・履歴・題・選択中・通知・フォーカス）

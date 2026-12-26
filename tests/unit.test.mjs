@@ -5,8 +5,8 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { build, loadRecipes, SAMPLE_MENU } from "../scripts/build.mjs";
-import { aggregate, expiryLabel, ingredientKey, menuTitle, textHash, validateMenu } from "../src/menu.js";
+import { build, loadRecipes } from "../scripts/build.mjs";
+import { aggregate, course, expiryLabel, ingredientKey, menuTitle, textHash, validateMenu } from "../src/menu.js";
 import { esc, renderCard, validateRecipe } from "../src/render.js";
 
 const LEGACY_SLUGS = ["pork-roast", "jerusalem-artichoke", "komatsuna-peas-salad"];
@@ -185,7 +185,7 @@ test("今日の献立は 4 品で、段取りに全料理の全行がちょう�
   assert.deepEqual(validateMenu(m, recipesBySlug), []);
   assert.deepEqual(m.dishes.map((d) => d.recipe), ["pork-apple-rosemary", "aji-carpaccio", "zucchini-frittata", "trevis-coppa-salad"]);
   const html = PAGES[MENU];
-  const rows = [...html.matchAll(/<li class="row" data-i="([^"]+)"/g)].map((x) => x[1]);
+  const rows = [...html.matchAll(/<li class="row" data-i="([^"]+)" id="r\d+"/g)].map((x) => x[1]);
   const expected = m.dishes.flatMap((d) => {
     const r = recipesBySlug[d.recipe];
     return [...r.prep.map((_, i) => `${d.recipe}:prep:${i + 1}`), ...r.steps.map((_, i) => `${d.recipe}:step:${i + 1}`)];
@@ -216,16 +216,17 @@ test("材料の合算と在庫の期限の印", () => {
   assert.deepEqual(expiryLabel("2026-12-11", "2026-12-10"), { text: "期限切れ（1日前）", soon: true });
   assert.equal(expiryLabel("2026-12-11", undefined), null);
   const html = PAGES[MENU];
-  assert.match(html, /期限が近い在庫を使います<\/h2><ul role="list"><li><b>真あじフィレ<\/b> 280g（2人分・期限 今日）/);
+  assert.match(html, /期限が近い在庫を使います<span class="nb">（2人分）<\/span><\/span><\/h2><ul role="list"><li><b>真あじフィレ<\/b> 280g・今日<\/li>/);
+  assert.match(html, /html\.low #hd h1\{position:absolute;/, "Safari のバーが出た低い画面では、上端のバーと同じ題を画面から外す");
   // 材料と在庫の表: 期限の印がある材料が先頭・調味料と油は畳む
-  const ings = html.slice(html.indexOf('id="panel-ings"'));
+  const ings = html.match(/<section id="panel-ings"[\s\S]*?<\/section>/)[0];
   assert.match(ings, /<table><tr><td>真あじフィレ<span class="exp"><svg[^>]*>.*?<\/svg>期限 今日<\/span>/);
   const folded = ings.slice(ings.indexOf('<summary class="sub">'));
   for (const n of ["塩", "黒こしょう", "オリーブオイル", "レモン汁"]) assert.ok(folded.includes(`<td>${n}<`), n);
   assert.ok(!folded.includes("<td>エシャロット<"));
   assert.match(ings, /2人分で全量を使う/);
   // 期限の記録が無い材料には印を付けない（印はアジの 1 つだけ）
-  assert.equal((html.match(/class="exp"/g) || []).length, 1);
+  assert.equal((ings.match(/class="exp"/g) || []).length, 1);
   assert.equal(menuTitle(m), "12月11日（金）の夕食");
 });
 
@@ -348,22 +349,25 @@ test("標準: 料理の略称・次の行・選んだタブ・操作部品・フ
 
 test("標準: ランドマーク・見出し・一覧の意味・スクリプトなしでも読める", () => {
   const html = PAGES[MENU];
-  for (const re of [/<header class="appbar">/, /<main id="menu" /, /<nav class="crumbs" aria-label="現在地">/, /<h1>/, /<noscript><style>#panel-ings\{display:block!important\}\.segs,\.dock,#reset,\.scale button\{display:none!important\}/]) assert.match(html, re);
+  for (const re of [/<header class="appbar">/, /<main id="menu" /, /<nav class="views" id="views" aria-label="献立の表示">/, /<h1 id="h-menu" tabindex="-1">/, /<noscript><style>\[data-view\]\[hidden\],#panel-ings\[hidden\]\{display:block!important\}\.tabs,\.dock,#reset,\.scale button\{display:none!important\}/]) assert.match(html, re);
   assert.equal((html.match(/<main\b/g) ?? []).length, 1);
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
   const body = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-  assert.doesNotMatch(body, /<h3\b/, "本文の見出しは h1 → h2（段を飛ばさない）");
+  // 見出しは h1（献立）→ h2（段・材料の合計・料理名）→ h3（料理の中の節）。段を飛ばさない
+  let level = 1;
+  for (const [, h] of body.matchAll(/<h([1-6])\b/g)) { assert.ok(Number(h) <= level + 1, `h${level} の次が h${h}`); level = Number(h); }
+  assert.doesNotMatch(body.slice(0, body.indexOf('class="dv"')), /<h3\b/, "全体の表示は h2 まで");
   assert.equal((html.match(/aria-live=/g) ?? []).length, 2, "読み上げの通知は人数と進み（#live）の 2 か所だけ");
   // list-style:none の一覧は Safari の VoiceOver で一覧として読まれないため role="list" を付ける
   assert.match(html, /<ol class="tl" role="list"/);
-  assert.match(html, /<ul class="dishes" role="list">/);
+  assert.match(html, /<nav class="views"[^>]*><ul role="list">/);
   assert.match(INDEX, /<ul role="list">/);
   // チェックの名前に加えて、手順の本文を説明として読ませる。次の行は aria-current で伝える
-  const rows = [...html.matchAll(/<input type="checkbox" aria-label="[^"]+" aria-describedby="(t\d+)">/g)];
-  assert.equal(rows.length, 27);
+  const rows = [...html.matchAll(/<input type="checkbox" aria-label="[^"]+" aria-describedby="([\w-]+)">/g)];
+  assert.equal(rows.length, 27 * 2, "段取りの行と、料理の表示の行");
   for (const [, id] of rows) assert.ok(html.includes(`<p class="txt" id="${id}">`), id);
-  assert.match(html, /next\.setAttribute\('aria-current','step'\)/);
-  assert.match(html, /role="progressbar" id="pm" aria-label="段取りの進み"[^>]*aria-valuetext="完了 0 \/ 27"/);
+  assert.match(html, /r\.setAttribute\('aria-current','step'\)/);
+  assert.match(html, /role="progressbar" id="pm" aria-label="手順の進み"[^>]*aria-valuetext="完了 0 \/ 27"/);
   // 料理カードも共通部品（フォーカスの輪・ステッパー・動きを減らす）を持ち、作り方の画面に見出しがある
   for (const s of ["pork-roast", MENU]) {
     assert.match(PAGES[s], /outline:3px solid var\(--focus\)/);
@@ -390,7 +394,8 @@ test("標準: 強制カラーで状態が消えない・フォーカスが固定
   assert.match(fc, /\.thin i\{background:CanvasText;forced-color-adjust:none\}/, "進みの線が消えない");
   assert.match(fc, /\.row\.next\{outline:2px solid CanvasText\}/);
   // 上端のバーと下端の「次の行へ」の下にフォーカスが隠れないよう、スクロールの余白を取る（WCAG 2.4.11）
-  assert.match(html, /html\{scroll-padding-top:calc\(var\(--bar-h\) \+ 8px\);scroll-padding-bottom:96px\}/);
+  assert.match(html, /html\{scroll-padding-top:calc\(var\(--top\) \+ 8px\);scroll-padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)\}/);
+  assert.match(html, /forced-colors: active\)\{\.views a\[aria-current\]\{outline:3px solid CanvasText/, "選んだ表示も枠で示す");
   assert.match(INDEX, /html\{scroll-padding-top:72px\}/);
 });
 
@@ -406,8 +411,8 @@ test("ナビ: どのページも上端のバーは左端の戻る（一覧は無
     else assert.match(bar, /^<a class="ib back" id="nav-back" href="\/[^"]*" aria-label="[^"]+へ戻る"[^>]*><svg[\s\S]*?<\/svg><span>[^<]+<\/span><\/a><p class="ttl">[^<]+<\/p>$/, `${name} のバーが「戻る・題」でない`);
     assert.doesNotMatch(html, /id="nav-open"|<dialog class="drawer|id="drawer"|aria-labelledby="dw-h"|href="\/#menus"|\.dw\b|dialog\.drawer|preview\/ui3|ui3/, `${name} に ☰・ドロワー・プレビューの名残がある`);
   }
-  // 献立ページはパンくず（一覧 › 献立）を残す。料理カードは戻る経路を 2 つに絞るため、パンくずも末尾の戻るリンクも置かない
-  assert.match(PAGES[MENU], /<nav class="crumbs" aria-label="現在地"><ol><li><a href="\/">一覧<\/a><\/li><li aria-current="page">12月11日の夕食<\/li><\/ol><\/nav>/);
+  // 現在地は、献立ページは表示の切り替え（aria-current）、料理カードは上端の題で示す。パンくずはどのページにも置かない
+  assert.doesNotMatch(PAGES[MENU] + INDEX, /crumbs/);
   for (const s of PUBLISHED) assert.doesNotMatch(PAGES[s], /class="crumbs"|class="backto"/, `${s} にパンくずか末尾の戻るがある`);
 });
 
@@ -527,7 +532,7 @@ test("ナビ: 献立の確認はモーダルのダイアログで、開いてい
   assert.match(PAGES[MENU], /html\.lock\{overflow:hidden\}/, "開いている間は背景をスクロールさせない");
   // 「最初から」は時間制限つきの 2 回押しをやめ、確認ダイアログにする
   assert.match(PAGES[MENU], /<dialog class="confirm" id="confirm" aria-labelledby="cf-h" aria-describedby="cf-d">/);
-  assert.match(PAGES[MENU], /document\.documentElement\.classList\.add\('lock'\);cf\.returnValue='';cf\.showModal\(\)/);
+  assert.match(PAGES[MENU], /doc\.classList\.add\('lock'\);cf\.returnValue='';cf\.showModal\(\)/);
   assert.doesNotMatch(PAGES[MENU], /setTimeout\(disarm/);
 });
 
@@ -545,27 +550,24 @@ test("DESIGN.md の色の値が CSS の変数と一致する（CSS が正本）"
   assert.deepEqual(colors, want);
 });
 
-test("段取りの行から料理カードのその手順へ飛べ、人数と完了の操作を引き継ぐ", () => {
+test("段取りの行から料理の表示のその手順へ飛べ、カードへは人数を引き継ぐ", () => {
   const html = PAGES[MENU];
   const m = readMenu();
-  // 行を開くと「◯◯のカードで見る」→ /料理?from=献立#step-n（料理カードの手順に同じ id がある）
-  const links = [...html.matchAll(/<a class="tocard" href="\/([a-z-]+)\?from=([^#"]+)#(prep|step)-(\d+)" data-rs="(\d+)">/g)];
+  // 行を開くと「◯◯の手順をまとめて見る」→ 同じページの #d-<料理>-step-n
+  const links = [...html.matchAll(/<a class="tocard" href="#(d-[a-z-]+-(?:prep|step)-\d+)">/g)];
   assert.equal(links.length, 27);
-  for (const [, recipe, from, kind, n] of links) {
-    assert.equal(from, MENU);
-    assert.ok(PAGES[recipe].includes(`<li id="${kind}-${n}">`), `${recipe} に ${kind}-${n} が無い`);
-  }
-  // 献立の料理のリンクも人数を渡せる（data-rs＝料理の元の人数。違うときだけ ?serv= を付ける）
+  for (const [, id] of links) assert.equal((html.match(new RegExp(`<li class="row"[^>]* id="${id}"`, "g")) ?? []).length, 1, id);
+  // 料理の表示からカードへは人数を渡せる（data-rs＝料理の元の人数。違うときだけ ?serv= を付ける）
   for (const d of m.dishes) assert.ok(html.includes(`href="/${d.recipe}?from=${MENU}" data-rs="${recipesBySlug[d.recipe].servings}"`), d.recipe);
   assert.match(html, /querySelectorAll\('a\[data-rs\]'\)\.forEach\(a=>\{const u=new URL\(a\.href\);if\(serv===Number\(a\.dataset\.rs\)\)u\.searchParams\.delete\('serv'\);else u\.searchParams\.set\('serv',serv\)/);
   // 料理カードは ?serv= を範囲で照合してから人数の初期値にする
   assert.match(PAGES["aji-carpaccio"], /Number\.isInteger\(q\)&&q>=MIN&&q<=MAX\?q:base/);
   // 下端のバー: 「いまの手順へ」（見えていなければ送るだけ）／「完了して次へ」（見えていれば完了）と「元に戻す」
-  assert.match(html, /const t=!next\?'すべて完了':inView\(next\)\?'完了して次へ':'いまの手順へ';gn\.querySelector\('\.gl'\)\.textContent=t/);
+  assert.match(html, /!next\?'すべて完了':!m\?next\.querySelector\('\.no'\)\.textContent\+' 番 '\+next\.dataset\.l\+'へ':ok\?'完了して次へ':'いまの手順へ'/);
   assert.match(html, /return b\.height>B-T&&\(b\.top>=T-1&&b\.top<=B-48\|\|b\.top<T&&b\.bottom>B\)/, "材料を開いて画面より高くなった行も完了にできる");
-  assert.match(html, /if\(!inView\(next\)\)\{toNext\('center'\);next\.querySelector\('input'\)\.focus\(\{preventScroll:true\}\);return\}/, "見えていない手順を完了にしない");
+  assert.match(html, /if\(!inView\(m\)\)\{toNext\(\);m\.querySelector\('input'\)\.focus\(\{preventScroll:true\}\);return\}/, "見えていない手順を完了にしない");
   assert.match(html, /<button type="button" class="btn quiet" id="undo" hidden><svg[^>]*>.*?<\/svg><span>元に戻す<\/span><\/button>/);
-  assert.match(html, /done\.delete\(undoId\)/);
+  assert.match(html, /const id=undoId;done\.delete\(id\)/);
   assert.doesNotMatch(html, /済の印|すべて済|済にする/, "文言は「完了」「チェックを外す」にそろえる");
   // 調理モードはページをまたいで保つ
   assert.match(PAGES["aji-carpaccio"], /sessionStorage\.getItem\('rc-wake'\)==='1'/);
@@ -575,39 +577,64 @@ test("段取りの行から料理カードのその手順へ飛べ、人数と�
 });
 
 
-test("当たりと横向きのバーの高さ（実画面テストの失敗 2026-12-12 の再発防止）", () => {
+test("当たりと横向きの切り替えの高さ（実画面テストの失敗 2026-12-12 の再発防止）", () => {
   const html = PAGES[MENU];
-  // パンくずの「一覧」は字が 2 文字で幅 39px だった。当たりの幅を 44px 以上にする（docs/menu-pages.md §14 #16）。パンくずは献立ページだけ
-  for (const page of [html]) {
-    const rule = page.match(/\.crumbs a\{([^}]*)\}/)?.[1] ?? "";
-    assert.match(rule, /min-width:(4[4-9]|[5-9]\d)px/, "パンくずのリンクは幅も 44px 以上");
-    assert.match(rule, /min-height:(4[4-9]|[5-9]\d)px/, "パンくずのリンクは高さ 44px 以上");
+  // 切り替えの当たりは狭い画面 52px・横向き 48px・サイドバー 56px。節へ飛ぶ 4 つも 52px
+  assert.match(html, /\.views a\{display:flex;[^}]*min-height:52px/);
+  assert.match(html, /\.views a\{display:grid;[^}]*min-height:56px/);
+  assert.match(html, /\.secs a\{[^}]*min-height:52px/);
+  // 横向き（高さ 500px 以下）は上端のバーの固定を外し、固定の帯を切り替え 1 段（64px 以下）にする
+  const low = html.match(/@media \(max-height:500px\)\{:root\{--ab:0px;--top:60px\}([^@]*)/)[1];
+  assert.match(low, /\.appbar\{position:static\}/);
+  const pad = [...low.matchAll(/\.views\{padding-top:(\d+)px;padding-bottom:(\d+)px\}/g)].flatMap((x) => [Number(x[1]), Number(x[2])]);
+  const h = Number(low.match(/\.views a\{min-height:(\d+)px\}/)[1]);
+  assert.ok(h >= 48 && pad.length === 2 && h + pad[0] + pad[1] + 1 <= 64, `切り替えの帯 ${h}＋${pad}`);
+});
+
+test("最初の画面: 1 列の画面では、長さの決まらない説明文を段取りの後ろに置く（ISS: 段取りの 1 行目が下端のバーに隠れた）", () => {
+  for (const slug of MENU_SLUGS) {
+    const css = PAGES[slug].match(/<style>([\s\S]*?)<\/style>/)[1];
+    assert.match(css, /@media not all and \(min-width:1200px\) and \(min-height:501px\)\{#all\{display:flex;flex-direction:column\}[^@]*#all>\.lead\{order:1;/, slug);
+    assert.match(css, /\.alert ul\{display:flex;flex-wrap:wrap;/, "在庫は 1 件 1 行にせず流し込む");
   }
-  // 横向き（高さ 500px 以下）の 1 段のバーは 64px 以下。高さ＝段の上下の余白＋タブの枠と余白＋タブのボタン＋バーの下線
-  // 後から読む規則（src/look.js の LOOK_CSS）が上書きするので、最初の一致ではなく効く値を取る。
-  // 段の余白＝横向きの規則の中で最後のもの、タブの枠の余白とボタンの高さ＝全規則の最大（安全側）。
-  // 以前は最初の一致（ボタン 44px）を読み、LOOK_CSS の 48px を見落として 65px の帯を通していた（§14 #23）
-  const all = (re) => [...html.matchAll(re)].map((m) => Number(m[1]));
-  const segsPad = all(/\(max-height:500px\) and \(min-width:480px\)\{[^@]*?\.segs\{[^}]*?padding(?:-top)?:(\d+)px/g).at(-1);
-  const tabsPad = Math.max(...all(/\.tabs\{[^}]*padding:(\d+)px/g));
-  const tabH = Math.max(...all(/\.tabs button\{[^}]*min-height:(\d+)px/g));
-  const barH = 2 * segsPad + 2 * tabsPad + 2 + tabH + 1;
-  assert.ok(Number.isFinite(barH), "横向きのバーの寸法を CSS から読めない");
-  assert.ok(barH <= 64, `横向きのバーの高さ ${barH}px（64px 以下）`);
+});
+
+test("アプリ（献立チャット）が読む印: 料理の一覧・略称・材料の表がそろう（menu_today.py と同じ読み方）", () => {
+  for (const m of ALL_MENUS) {
+    const html = PAGES[m.slug];
+    const uls = [...html.matchAll(/<ul class="dishes" hidden>([\s\S]*?)<\/ul>/g)];
+    assert.equal(uls.length, 1, m.slug);
+    const got = [...uls[0][1].matchAll(/<a href="\/([^"]+)"><span class="tag">([^<]+)<\/span><span class="t">([^<]+)<\/span><span class="c">([^<]+)<\/span><\/a>/g)].map((x) => x.slice(1, 5));
+    assert.deepEqual(got, m.dishes.map((d) => [d.recipe, d.label, esc(recipesBySlug[d.recipe].title), recipesBySlug[d.recipe].kicker.split(" ・ ")[0]]), m.slug);
+    const ings = html.match(/<section id="panel-ings"[\s\S]*?<\/section>/)[0];
+    const rows = [...ings.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((x) => x[1]);
+    assert.equal(rows.length, aggregate(m, recipesBySlug).length, m.slug);
+    const labels = new Set(m.dishes.map((d) => d.label));
+    for (const r of rows) {
+      const tags = [...r.matchAll(/<span class="dn tag d\d">([^<]+)<\/span>/g)].map((x) => x[1]);
+      assert.ok(tags.length >= 1 && tags.every((t) => labels.has(t)), r.slice(0, 80));
+      assert.match(r, /<td class="g"><span data-g="[\d.]+" data-u="[^"]+">/);
+    }
+    // 最初の p.lead は献立の説明（アプリは最初の 1 つを読む）
+    assert.equal(html.match(/<p class="lead">([^<]*)<\/p>/)[1], esc(m.lead));
+  }
 });
 
 // ---- 見た目（UI 第3弾で採用した「見やすさの改善」・src/look.js・docs/menu-pages.md §9） -------------------
 // 描画後の文字の大きさ・コントラスト・当たりの実測は、実画面テスト（tests/browser.mjs）と scripts/ui-measure.mjs が行う。
 const { LOOK_CSS, CARD_NAV_CSS, JUMPS } = await import("../src/look.js");
+const { SB_CSS } = await import("../src/menu-page.js");
 
 test("見た目: 色の変数は THEME_CSS と MENU_CSS だけが持ち、後ろの層で上書きしない（色の検査が実際の値を読むように）", () => {
   assert.doesNotMatch(LOOK_CSS + CARD_NAV_CSS, /:root|--[\w-]+:#/, "層に色の変数がある");
+  assert.doesNotMatch(SB_CSS, /#[0-9a-f]{3,8}\b|rgba?\(/i, "配置の層は色の変数だけを使う");
   for (const [name, html] of [...Object.entries(PAGES), ["index", INDEX]]) {
     const n = (html.match(/:root\{/g) ?? []).length;
-    assert.equal(n, MENU_SLUGS.has(name) ? 4 : 2, `${name} の :root の数（ライトとダーク × THEME［＋MENU］）`);
+    assert.equal(n, MENU_SLUGS.has(name) ? 7 : 2, `${name} の :root の数（ライトとダーク × THEME［＋MENU］＋献立は寸法の 3 つ）`);
     // 層はページの CSS の最後にある
     const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
-    assert.ok(css.trimEnd().endsWith(LOOK_CSS.trim()), `${name} の CSS の最後が見た目の層でない`);
+    if (MENU_SLUGS.has(name)) assert.ok(css.includes(LOOK_CSS.trim() + SB_CSS), `${name} は見た目の層の直後に配置（サイドバー）の層`);
+    else assert.ok(css.trimEnd().endsWith(LOOK_CSS.trim()), `${name} の CSS の最後が見た目の層でない`);
     assert.equal(css.includes(CARD_NAV_CSS.trim()), !MENU_SLUGS.has(name) && name !== "index", `${name} の切り替えと戻るバーの CSS（料理カードだけ）`);
   }
 });
@@ -623,7 +650,7 @@ test("見た目: 文字・縁・部品の色は面ごとに文字 4.5:1・縁 3:
     assert.ok(contrast(t.card, t["accent-ink"]) >= 4.5, `${name} 塗りのボタン・戻るバーの文字`);
   }
   // 縁は実際に --edge で引く（値だけ合っていて使われない、を防ぐ）
-  assert.match(LOOK_CSS, /\.row,\.dishes a,ul\[role=list\]>li>a,\.point,\.tabs,\.tools,\.alert\{border-color:var\(--edge\)\}/);
+  assert.match(LOOK_CSS, /\.row,ul\[role=list\]>li>a,\.point,\.tabs,\.tools,\.alert\{border-color:var\(--edge\)\}/);
   assert.match(LOOK_CSS, /\.appbar\{border-bottom-color:var\(--edge\)\}\.dock,\.cbar\{border-top-color:var\(--edge\)\}/, "固定の帯の縁も 3:1 の色に");
   assert.match(THEME_CSS_OF(PAGES["pork-roast"]), /--raise:none/, "影は使わない");
 });
@@ -633,7 +660,7 @@ test("見た目: 補足の文字は約 15px 以上（端末の既定 16px のと
   assert.match(LOOK_CSS, /^\nhtml\{font-size:106\.25%\}/);
   // 補足の文字の最小は .875rem（16px × 106.25% × .875 ≈ 14.9px）。それより小さい指定を置かない
   for (const [, v] of (LOOK_CSS + CARD_NAV_CSS).matchAll(/font-size:([\d.]+)rem/g)) assert.ok(Number(v) >= 0.875, `font-size:${v}rem`);
-  for (const sel of [".crumbs", ".src", ".uses", ".tabs .n", ".ph", ".foot", ".snote", ".dock .dc", ".svnote", ".cnt"]) assert.ok(LOOK_CSS.includes(sel), `${sel} の小さい文字を上げていない`);
+  for (const sel of [".src", ".uses", ".tabs .n", ".ph", ".foot", ".snote", ".dock .dc", ".svnote"]) assert.ok(LOOK_CSS.includes(sel), `${sel} の小さい文字を上げていない`);
   assert.match(LOOK_CSS, /\.btn,\.tocard\{min-height:48px\}/);
   assert.match(LOOK_CSS, /\.scale button\{width:48px;height:48px;font-size:1\.375rem\}/);
   assert.match(LOOK_CSS, /\.tabs button\{min-height:48px;font-size:1rem\}/);
@@ -653,85 +680,55 @@ test("Worker: 撤去したプレビュー（/preview/ui3）は 404 で、本番�
   assert.equal(mod.PREVIEWS, undefined, "生成物にプレビューが残っている");
 });
 
-// --- サイドバー形式のサンプル（docs/menu-pages-v1.5-draft.md・評価待ち）。本番の出力には入れない ---
-const sampleSet = async () => {
-  build({ preview: true });
-  return { ...(await import("../src/preview.generated.js")), preview: (await import("../src/preview-worker.js")).default };
-};
-const SAMPLE = ALL_MENUS.find((x) => x.slug === SAMPLE_MENU);
-
-test("サンプル: 本番の出力と本番の Worker には入らない", async () => {
-  await sampleSet();
+// ---- 献立ページのサイドバー（docs/menu-pages.md 9 章） ------------------------------------
+test("サイドバー: 評価用のサンプルの経路と名残が本番に無い", async () => {
   const gen = readFileSync(new URL("../src/pages.generated.js", import.meta.url), "utf8");
-  assert.ok(!gen.includes("rc-sb-menu:") && !gen.includes("preview/sidebar"), "生成物にサンプルが混ざっている");
-  assert.ok(!/from ".*(sidebar|preview)/.test(readFileSync(new URL("../src/worker.js", import.meta.url), "utf8")));
-  for (const p of ["/preview/sidebar", `/preview/sidebar/${SAMPLE_MENU}`]) assert.equal((await worker.fetch(new Request(`https://x${p}`))).status, 404);
-  assert.match(readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8"), /^main = "src\/worker\.js"$/m);
-  assert.match(readFileSync(new URL("../wrangler.preview.toml", import.meta.url), "utf8"), /^name = "recipe-cards-preview"$/m);
+  assert.doesNotMatch(gen, /rc-sb-menu:|preview\/sidebar|noindex/);
+  for (const p of ["/preview/sidebar", "/preview/sidebar/2026-12-26-dinner"]) assert.equal((await worker.fetch(new Request(`https://x${p}`))).status, 404);
 });
 
-test("サンプル: プレビューの Worker は献立だけ差し替え、すべて noindex・CSP はサンプルのハッシュ", async () => {
-  const { SAMPLES, SAMPLE_HASHES, preview } = await sampleSet();
-  const get = (p, o) => preview.fetch(new Request(`https://x${p}`, o));
-  for (const p of [`/${SAMPLE_MENU}`, `/preview/sidebar/${SAMPLE_MENU}`]) {
-    const r = await get(p);
-    assert.equal(r.status, 200);
-    assert.equal(await r.text(), SAMPLES[SAMPLE_MENU]);
-    assert.match(r.headers.get("x-robots-tag"), /noindex/);
-    assert.equal(r.headers.get("cache-control"), "no-store");
-    for (const h of SAMPLE_HASHES) assert.ok(r.headers.get("content-security-policy").includes(h));
-  }
-  assert.equal((await get("/preview/sidebar")).status, 302);
-  assert.equal(await (await get("/pork-roast")).text(), PAGES["pork-roast"]);
-  assert.match((await get("/pork-roast")).headers.get("x-robots-tag"), /noindex/);
-  assert.equal((await get("/nai")).status, 404);
-  assert.equal((await get(`/${SAMPLE_MENU}`, { method: "POST" })).status, (await worker.fetch(new Request(`https://x/${SAMPLE_MENU}`, { method: "POST" }))).status);
-});
-
-test("サンプル: 切り替えは全体＋全料理のリンクで、選択中は 1 つ・行き先が実在し・全名を持つ", async () => {
-  const html = (await sampleSet()).SAMPLES[SAMPLE_MENU];
-  const nav = html.match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
-  assert.match(nav, /aria-label="献立の表示"/);
-  const hrefs = [...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((x) => x[1]);
-  assert.equal(hrefs.length, SAMPLE.dishes.length + 1);
-  assert.equal((nav.match(/aria-current="page"/g) ?? []).length, 1);
-  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
-  assert.equal(new Set(ids).size, ids.length, "id の重複");
-  for (const h of [...html.matchAll(/href="#([^"]+)"/g)].map((x) => x[1])) assert.ok(ids.includes(h), `行き先が無い: #${h}`);
-  for (const d of SAMPLE.dishes) assert.ok(nav.includes(`data-t="${esc(recipesBySlug[d.recipe].title)}"`), d.recipe);
-});
-
-test("サンプル: 料理の表示の行は、段取りの行と 1 対 1 で同じ番号を持つ", async () => {
-  const html = (await sampleSet()).SAMPLES[SAMPLE_MENU];
-  const total = SAMPLE.dishes.reduce((n, d) => n + recipesBySlug[d.recipe].prep.length + recipesBySlug[d.recipe].steps.length, 0);
-  const count = {};
-  for (const [, i] of html.matchAll(/<li class="row"[^>]*data-i="([^"]+)"/g)) count[i] = (count[i] ?? 0) + 1;
-  assert.equal(Object.keys(count).length, total);
-  assert.ok(Object.values(count).every((n) => n === 2), JSON.stringify(count));
-  // 段取り n 番の行と、料理の表示の「段取りの n 番」が同じ手順を指す
-  for (const [, key, n] of html.matchAll(/<li class="row" data-i="([^"]+)" id="r(\d+)"/g)) {
-    const [slug, kind, k] = key.split(":");
-    const own = html.split(`id="d-${slug}-${kind}-${k}"`)[1].split("</li>")[0];
-    assert.ok(own.includes(`段取りの ${n} 番<`), `${key} → ${n}`);
-  }
-});
-
-test("サンプル: 色は変数だけ・略称は 3 字以内で区分と重ならない", async () => {
-  await sampleSet();
-  const { SB_CSS } = await import("../src/sidebar.js");
-  assert.doesNotMatch(SB_CSS, /#[0-9a-f]{3,8}\b|rgba?\(/i);
-  const nav = readFileSync(new URL(`../dist/preview/sidebar/${SAMPLE_MENU}.html`, import.meta.url), "utf8").match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
-  for (const n of ["ラム", "きのこ", "セロリ", "なめこ"]) assert.ok(nav.includes(`>${n}<`), n);
-});
-
-test("サイドバー形式: 登録済みのどの献立でも描け、切り替えは品数＋1・区分が空にならない", async () => {
-  const { renderMenuSidebar } = await import("../src/sidebar.js");
+test("サイドバー: 切り替えは全体＋全料理のリンクで、選択中は 1 つ・行き先が実在し・全名を持つ", () => {
   for (const m of ALL_MENUS) {
-    const html = renderMenuSidebar(m, recipesBySlug);
+    const html = PAGES[m.slug];
     const nav = html.match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
-    assert.equal((nav.match(/<a /g) ?? []).length, m.dishes.length + 1, m.slug);
+    assert.match(nav, /aria-label="献立の表示"/);
+    assert.equal((nav.match(/<a /g) ?? []).length, m.dishes.length + 1);
+    assert.equal((nav.match(/aria-current="page"/g) ?? []).length, 1);
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
+    assert.equal(new Set(ids).size, ids.length, "id の重複");
+    for (const h of [...html.matchAll(/href="#([^"]+)"/g)].map((x) => x[1])) assert.ok(ids.includes(h), `行き先が無い: #${h}`);
+    for (const d of m.dishes) assert.ok(nav.includes(`data-t="${esc(recipesBySlug[d.recipe].title)}"`), d.recipe);
     const kinds = [...nav.matchAll(/<span class="vc">([^<]*)</g)].map((x) => x[1]);
     assert.ok(kinds.every((k) => k && [...k].length <= 3), `${m.slug}: ${kinds}`);
-    for (const d of m.dishes) assert.ok(html.includes(`id="d-${d.recipe}"`), `${m.slug}/${d.recipe}`);
+    // 略称は料理ごとに違う（アプリが略称で料理を引く）
+    assert.equal(new Set(m.dishes.map((d) => d.label)).size, m.dishes.length, m.slug);
   }
+});
+
+test("サイドバー: 料理の表示の行は、段取りの行と 1 対 1 で同じ番号を持つ", () => {
+  for (const m of ALL_MENUS) {
+    const html = PAGES[m.slug];
+    const total = m.dishes.reduce((n, d) => n + recipesBySlug[d.recipe].prep.length + recipesBySlug[d.recipe].steps.length, 0);
+    const count = {};
+    for (const [, i] of html.matchAll(/<li class="row"[^>]*data-i="([^"]+)"/g)) count[i] = (count[i] ?? 0) + 1;
+    assert.equal(Object.keys(count).length, total);
+    assert.ok(Object.values(count).every((n) => n === 2), JSON.stringify(count));
+    // 段取り n 番の行と、料理の表示の「段取りの n 番」が同じ手順を指す
+    for (const [, key, n] of html.matchAll(/<li class="row" data-i="([^"]+)" id="r(\d+)"/g)) {
+      const [slug, kind, k] = key.split(":");
+      const own = html.split(`id="d-${slug}-${kind}-${k}"`)[1].split("</li>")[0];
+      assert.ok(own.includes(`段取りの ${n} 番<`), `${key} → ${n}`);
+    }
+  }
+});
+
+test("サイドバー: 完了の保存先は前の版と同じ鍵・同じ形（配備の後もチェックが残る）", () => {
+  const html = PAGES[MENU];
+  assert.match(html, /const KEY='rc-menu:'\+root\.dataset\.slug/);
+  assert.match(html, /localStorage\.setItem\(KEY,JSON\.stringify\(\[\.\.\.done\]\)\)/);
+  assert.match(html, /<li class="row" data-i="[a-z-]+:(?:prep|step):\d+" id="r1"/);
+});
+
+test("サイドバー: 札に入らない区分は「料理」にする（登録は止めない）", () => {
+  for (const [kicker, want] of [["主菜 ・ 中華", "主菜"], ["汁物・中華", "汁物"], ["イタリアンの献立", "料理"], [" ・ 和食", "料理"]]) assert.equal(course({ kicker }), want, kicker);
 });

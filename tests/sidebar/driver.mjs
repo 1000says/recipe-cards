@@ -1,4 +1,4 @@
-// webkit.swift を組み立てて起動し、命令を送る小さな口。描くページはプレビュー用 Worker の応答（ヘッダ込み）を書き出したもの。
+// webkit.swift を組み立てて起動し、命令を送る小さな口。描くページは本番の Worker の応答（ヘッダ込み）を書き出したもの。
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -6,10 +6,21 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { loadMenus, loadRecipes } from "../../scripts/build.mjs";
+import { aggregate, SEASONINGS } from "../../src/menu.js";
+import { renderMenu } from "../../src/menu-page.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const ORIGIN = "https://recipe-cards-preview.invalid";
+export const ORIGIN = "https://recipe-cards.invalid";
 export const SLUG = "2026-12-26-dinner";
+/** 最初の画面が最も窮屈になる献立（期限が近い在庫 5 件・長い説明文）。実物の献立を元に作る。本番の生成物には入れない。 */
+export const TIGHT = "tight";
+function tightHtml() {
+  const recipes = Object.fromEntries(loadRecipes().map((r) => [r.slug, r]));
+  const m = loadMenus(Object.values(recipes)).find((x) => x.slug === SLUG);
+  const stock = aggregate(m, recipes).filter((r) => !SEASONINGS.has(r.name)).sort((a, b) => b.name.length - a.name.length).slice(0, 5).map((r) => ({ name: r.name, expires_on: "2026-12-20" }));
+  return renderMenu({ ...m, stock, lead: m.lead.repeat(3) }, recipes);
+}
 
 /** 検査器を組み立てる（中身が同じなら前の物を使う）。 @returns {string} */
 export function compile() {
@@ -26,7 +37,7 @@ export function compile() {
 /** @returns {Promise<{cmd:Function,ev:Function,close:Function}>} */
 export async function start() {
   const dir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "rc-webkit-"));
-  const worker = (await import("../../src/preview-worker.js")).default;
+  const worker = (await import("../../src/worker.js")).default;
   const { PAGES } = await import("../../src/pages.generated.js");
   mkdirSync(join(dir, "root"));
   for (const k of ["", ...Object.keys(PAGES)]) {
@@ -34,6 +45,7 @@ export async function start() {
     writeFileSync(join(dir, "root", `${k || "index"}.html`), await r.text());
     if (k === SLUG) writeFileSync(join(dir, "root", "headers.json"), JSON.stringify(Object.fromEntries(r.headers)));
   }
+  writeFileSync(join(dir, "root", `${TIGHT}.html`), tightHtml());
   const bin = compile();
   const p = spawn(bin, [join(dir, "root")], { stdio: ["pipe", "pipe", "ignore"] });
   const wait = [];

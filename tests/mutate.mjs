@@ -2,7 +2,7 @@
 // 原本は書き換えず、一時フォルダへ写してから壊し、テストが FAIL になることを見る。
 // 使い方: node tests/mutate.mjs（ブラウザの変異は Chrome が要る）／node tests/mutate.mjs unit（単体テストの変異だけ）
 
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ const ONLY = process.argv[2];
 const MUTANTS_ALL = [
   { name: "カード: 作り方を番号つきの一覧にしない", file: "src/render.js", from: '<ol class="steps" role="list">', to: '<div class="steps">', test: "unit" },
   { name: "カード: スクリプトなしで ± を隠さない", file: "src/render.js", from: "<noscript><style>.scale button{display:none}</style></noscript>", to: "", test: "unit" },
-  { name: "献立: 画面より高い行を完了にできない", file: "src/menu.js", from: "return b.height>B-T&&", to: "return false&&b.height>B-T&&", test: "unit" },
+  { name: "献立: 画面より高い行を完了にできない", file: "src/menu-page.js", from: "return b.height>B-T&&", to: "return false&&b.height>B-T&&", test: "unit" },
   { name: "ナビ: 戻る操作（bfcache）で閉じない", file: "src/nav.js", from: "addEventListener('pageshow'", to: "addEventListener('pageshow-x'", test: "unit" },
   { name: "献立: 確認ダイアログ中に下端のバーを隠さない", file: "src/menu.js", from: "html.lock .dock{display:none}", to: "", test: "unit" },
   { name: "DESIGN.md の色を CSS とずらす", file: "DESIGN.md", from: 'dish-2: "#6e5100"', to: 'dish-2: "#6e5101"', test: "unit" },
@@ -28,13 +28,12 @@ const MUTANTS_ALL = [
   { name: "献立: 作り方の順の検査を外す", file: "src/menu.js", from: "if (kind === \"step\" && (lastIdx", to: "if (false && (lastIdx", test: "unit" },
   { name: "献立: 在庫名の照合を外す", file: "src/menu.js", from: "if (!s || !names.has(s.name))", to: "if (!s)", test: "unit" },
   { name: "献立: 合算を料理ごとにする", file: "src/menu.js", from: "const name = ingredientKey(ing.name);", to: "const name = ingredientKey(ing.name) + d.recipe;", test: "unit" },
-  { name: "献立: 済を保存しない", file: "src/menu.js", from: "localStorage.setItem(KEY,", to: "void(KEY,", test: "browser" },
-  { name: "献立: タブを切り替えない", file: "src/menu.js", from: ".hidden=!on", to: ".hidden=false", test: "browser" },
-  { name: "献立: 料理のリンクに人数を付けない（実画面）", file: "src/menu.js", from: "else u.searchParams.set('serv',serv)", to: "else void 0", test: "browser" },
+  { name: "献立: 済を保存しない", file: "src/menu-page.js", from: "localStorage.setItem(KEY,", to: "void(KEY,", test: "browser" },
+  { name: "献立: タブを切り替えない", file: "src/menu-page.js", from: ".hidden=!on", to: ".hidden=false", test: "browser" },
+  { name: "献立: 料理のリンクに人数を付けない（実画面）", file: "src/menu-page.js", from: "else u.searchParams.set('serv',serv)", to: "else void 0", test: "browser" },
   { name: "カード: ?serv= の人数を使わない（実画面）", file: "src/render.js", from: "setServ(Number.isInteger(q)&&q>=MIN&&q<=MAX?q:base)", to: "setServ(base)", test: "browser" },
-  { name: "献立: 人数を連動させない", file: "src/menu.js", from: "e.textContent=Math.round(b*serv/base*10)/10+e.dataset.u", to: "void 0", test: "browser" },
-  { name: "献立: 次の行まで送らない", file: "src/menu.js", from: "next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
-  { name: "ナビ: パンくずの当たりの幅を外す", file: "src/nav.js", from: "justify-content:center;min-width:44px;min-height:44px", to: "min-height:44px", test: "unit" },
+  { name: "献立: 人数を連動させない", file: "src/menu-page.js", from: "e.textContent=Math.round(parseFloat(e.dataset.g)*serv/base*10)/10+e.dataset.u", to: "void 0", test: "browser" },
+  { name: "献立: 開いた時に次の行まで送らない", file: "src/menu-page.js", from: "if(!el&&done.size&&next)next.scrollIntoView({block:'center'})", to: "void 0", test: "browser" },
   { name: "カード: 下端の戻るバーを出さない", file: "src/render.js", from: "${renderBackBar(home)}", to: "", test: "unit" },
   { name: "カード: 上端の切り替えを出さない", file: "src/render.js", from: "below: renderJump()", to: 'below: ""', test: "unit" },
   { name: "カード: 切り替えの行き先の id をずらす", file: "src/look.js", from: '{ id: "h-prep"', to: '{ id: "h-prepx"', test: "unit" },
@@ -58,14 +57,22 @@ const MUTANTS_ALL = [
   { name: "カード: 飛び先の上の余白を外す（実画面の深いリンク）", file: "src/look.js", from: "html:has(.jump){scroll-padding-top:128px;", to: "html:has(.jump){scroll-padding-top:0;", test: "browser" },
   { name: "カード: 手順の行の飛び先に余白を二重に足す", file: "src/look.js", from: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:0}", to: "html:has(.jump) ul.prep li,html:has(.jump) ol.steps li{scroll-margin-top:128px}", test: "unit" },
   { name: "カード: 戻るバーを出さない（実画面）", file: "src/render.js", from: "${renderBackBar(home)}", to: "", test: "browser" },
-  { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{padding-top:2px;padding-bottom:2px}", to: ".segs{padding-top:4px;padding-bottom:4px}", test: "unit" },
-  { name: "献立: 横向きのバーの段の余白の上書きを外す", file: "src/menu.js", from: "@media (max-height:500px) and (min-width:480px){.segs{padding-top:2px;padding-bottom:2px}}", to: "", test: "unit" },
+  { name: "献立: 横向きの切り替えの帯を厚くする", file: "src/menu-page.js", from: ".views{padding-top:4px;padding-bottom:4px}", to: ".views{padding-top:8px;padding-bottom:8px}", test: "unit" },
+  { name: "献立: 横向きで上端のバーを固定したままにする", file: "src/menu-page.js", from: ".appbar{position:static}", to: "", test: "unit" },
+  { name: "献立: 切り替えの当たりを 44px にする", file: "src/menu-page.js", from: "min-height:52px;padding:2px;border:1.5px", to: "min-height:44px;padding:2px;border:1.5px", test: "unit" },
+  { name: "献立: 選択中を伝えない", file: "src/menu-page.js", from: ' aria-current="page"', to: "", test: "unit" },
+  { name: "献立: 料理の行の番号をずらす", file: "src/menu-page.js", from: "段取りの ${o.n} 番", to: "段取りの 1${o.n} 番", test: "unit" },
+  { name: "献立: 説明文を段取りの前へ戻す", file: "src/menu-page.js", from: "#all>.lead{order:1;", to: "#all>.lead{", test: "unit" },
+  { name: "献立: 在庫を 1 件 1 行に戻す", file: "src/menu-page.js", from: ".alert ul{display:flex;flex-wrap:wrap;gap:0 14px}", to: "", test: "unit" },
+  { name: "献立: 低い画面で題を残す", file: "src/menu-page.js", from: "html.low #hd h1{position:absolute;", to: "html.low #hd h1{", test: "unit" },
+  { name: "献立: 保存の鍵を変える（前の版のチェックが消える）", file: "src/menu-page.js", from: "'rc-menu:'", to: "'rc-menu2:'", test: "unit" },
+  { name: "献立: 区分の長さを見ない", file: "src/menu.js", from: "[...c].length <= 3", to: "true", test: "unit" },
+  { name: "アプリ: 料理の一覧を書き出さない", file: "src/menu-page.js", from: "\n${menuData}\n", to: "\n", test: "unit" },
+  { name: "アプリ: 材料の表の略称の印を外す", file: "src/menu-page.js", from: '<span class="dn tag ', to: '<span class="dn ', test: "unit" },
+  { name: "アプリ: 材料の表の id を変える", file: "src/menu-page.js", from: '<section id="panel-ings"', to: '<section id="p-ings"', test: "unit" },
+  { name: "献立: 選んだ料理を見せない（実画面）", file: "src/menu-page.js", from: "views.forEach(x=>x.hidden=x.id!==v)", to: "void 0", test: "browser" },
+  { name: "献立: 説明文を段取りの前へ戻す（実画面）", file: "src/menu-page.js", from: "#all>.lead{order:1;margin-top:24px}", to: "", test: "browser" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
-  { name: "サンプル: 本番の出力に混ぜる", file: "scripts/build.mjs", from: "const sample = menus.find", to: "writeFileSync(join(ROOT, \"src\", \"pages.generated.js\"), \"// preview/sidebar\\n\" + readFileSync(join(ROOT, \"src\", \"pages.generated.js\"), \"utf8\"));\n    const sample = menus.find", test: "unit" },
-  { name: "サンプル: noindex を外す", file: "src/preview-worker.js", from: 'headers.set("x-robots-tag", "noindex, nofollow");', to: "", test: "unit" },
-  { name: "サンプル: CSP を本番のハッシュのままにする", file: "src/preview-worker.js", from: "csp(SAMPLE_HASHES)", to: "csp([])", test: "unit" },
-  { name: "サンプル: 選択中を伝えない", file: "src/sidebar.js", from: ' aria-current="page"', to: "", test: "unit" },
-  { name: "サンプル: 料理の行の番号をずらす", file: "src/sidebar.js", from: "段取りの ${", to: "段取りの 1${", test: "unit" },
 ];
 const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;
 // 0 件で「全変異を検出」と出さない（引数の誤り "--only unit" 等で恒真になるのを防ぐ・CE-04b ⑨）
@@ -74,21 +81,36 @@ if (MUTANTS.length === 0) {
   process.exit(2);
 }
 
+// 流さない種類も含めて、置換する箇所が今のソースにあるかを先に見る（Chrome の無い環境でも空振りに気づける）
+const missing = MUTANTS_ALL.filter((m) => !readFileSync(join(ROOT, m.file), "utf8").includes(m.from));
+if (missing.length) {
+  console.error(missing.map((m) => `置換アンカーが無い（空振り）: ${m.name}`).join("\n"));
+  process.exit(2);
+}
+
+// 変異は一時フォルダごとに独立なので同時に流す（ブラウザは 1 件で Chrome を 2 つ使うので 2 件まで）
+const LIMIT = { unit: 6, browser: 2 };
+const run = (args, cwd) => new Promise((ok) => {
+  let out = "";
+  const c = spawn(process.execPath, args, { cwd, timeout: 240000 });
+  c.stdout.on("data", (d) => (out += d));
+  c.stderr.on("data", (d) => (out += d));
+  c.on("close", (status) => ok({ status, out }));
+});
 let survived = 0;
-for (const m of MUTANTS) {
+async function mutate(m) {
   const dir = mkdtempSync(join(tmpdir(), "rc-mut-"));
   try {
-    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json", "DESIGN.md", "wrangler.toml", "wrangler.preview.toml"]) {
+    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json", "DESIGN.md", "wrangler.toml"]) {
       cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (s) => !s.includes("screens") });
     }
     const f = join(dir, m.file);
     const before = readFileSync(f, "utf8");
     if (!before.includes(m.from)) throw new Error(`置換アンカーが無い（空振り）: ${m.from}`);
     writeFileSync(f, before.replace(m.from, m.to));
-    spawnSync(process.execPath, ["scripts/build.mjs", "--preview"], { cwd: dir });
+    await run(["scripts/build.mjs"], dir);
     const args = m.test === "browser" ? ["tests/browser.mjs"] : ["--test", "tests/unit.test.mjs"];
-    const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", timeout: 240000 });
-    const out = `${r.stdout}${r.stderr}`;
+    const { out, ...r } = await run(args, dir);
     const fails = out.split("\n").filter((l) => /^FAIL |^not ok|✖/.test(l)).slice(0, 2);
     // 確認が FAIL した行があるときだけ検出と数える。異常終了（例外で途中終了）は欠陥を捕まえた証拠にならない
     const killed = r.status !== 0 && fails.length > 0;
@@ -99,5 +121,12 @@ for (const m of MUTANTS) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
+for (const kind of ["unit", "browser"]) {
+  const queue = MUTANTS.filter((m) => m.test === kind);
+  await Promise.all(Array.from({ length: LIMIT[kind] }, async () => {
+    while (queue.length) await mutate(queue.shift());
+  }));
+}
+console.log(`${MUTANTS.length} 件`);
 console.log(survived ? `生存 ${survived} 件` : "全変異を検出");
 process.exit(survived ? 1 : 0);

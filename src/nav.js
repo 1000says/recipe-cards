@@ -1,4 +1,4 @@
-// 全ページ共通のナビゲーション（上端のアプリバー・パンくず・調理モード）。設計は docs/menu-pages.md §2・§9（v1.4.0）。
+// 全ページ共通のナビゲーション（上端のアプリバー・調理モード）。設計は docs/menu-pages.md §2・§9。
 // UI 作り直し第3弾で本人が採用した形（候補 E）: 隠れるメニュー（☰・ドロワー）を置かず、見えるものだけで移動する。
 // - 戻る（上の階層へ・行き先の名前つき）は上端のバーの左端。どのページでも同じ位置に置く。
 // - 料理カードは、上端の 2 段目に節へ飛ぶ切り替え、下端に献立（無ければ一覧）へ戻る全幅のバー（src/look.js）。
@@ -25,12 +25,6 @@ export const NAV_CSS = `
 .ib.back span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib:hover{background:var(--line)}
 .ico{flex:none;width:1.15em;height:1.15em}
-.crumbs{margin:0 0 8px;font-size:.85rem;color:var(--sub)}
-.crumbs ol{display:flex;flex-wrap:wrap;align-items:center;margin:0;padding:0;list-style:none}
-.crumbs li{display:flex;align-items:center;min-width:0}
-.crumbs li+li::before{content:"›";padding:0 2px;color:var(--sub)}
-.crumbs a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px;color:var(--accent-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.crumbs [aria-current]{padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sw{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:.95rem;cursor:pointer}
 .sw input{width:24px;height:24px;margin:0;accent-color:var(--accent-ink)}
 html.lock{overflow:hidden}
@@ -71,21 +65,6 @@ export function renderAppbar({ back, title, below = "" }) {
     ? `<a class="ib back" id="nav-back" href="${esc(back.href)}" aria-label="${esc(`${back.label}へ戻る`)}"${back.menus ? ` data-menus="${esc(JSON.stringify(back.menus))}"` : ""}>${navIcon("back")}<span>${esc(back.label)}</span></a>`
     : "";
   return `<header class="appbar"><div class="bar">${backHtml}<p class="ttl">${esc(title)}</p></div>${below}</header>`;
-}
-
-/**
- * パンくず（本文の頭）。最後の項目はいまのページ（リンクにしない）。
- * @param {{href?:string,label:string,home?:boolean}[]} items home:true の項目は ?from で書き換える献立
- */
-export function renderCrumbs(items) {
-  const li = items
-    .map((it, i) =>
-      i === items.length - 1
-        ? `<li aria-current="page">${esc(it.label)}</li>`
-        : `<li><a href="${esc(it.href)}"${it.home ? ' data-home="crumb"' : ""}>${esc(it.label)}</a></li>`,
-    )
-    .join("");
-  return `<nav class="crumbs" aria-label="現在地"><ol>${li}</ol></nav>`;
 }
 
 /** 調理モード（画面を消さない）のスイッチ。Wake Lock に対応する端末だけスクリプトが出す。 */

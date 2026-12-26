@@ -11,14 +11,14 @@ html{font-size:106.25%}
 body{line-height:1.75}
 .kicker{font-size:.875rem;letter-spacing:.04em}
 ul[role=list]>li>a>.k{font-size:.875rem;letter-spacing:.04em}
-.crumbs,.src,.uses,.snote,.foot,.dishes .c,.svnote,.cnt,.ph,.tabs .n,.dock .dc,.m,.alert ul{font-size:.9375rem}
+.src,.uses,.snote,.foot,.svnote,.ph,.tabs .n,.dock .dc,.m,.alert ul{font-size:.9375rem}
 .lead,.meta{font-size:1rem;color:var(--sub)}
 .src .no,.src .dn{font-size:1rem}
 .exp{font-size:.875rem}
 .txt,.steptext{font-size:1.125rem}
 .row.next .txt{font-size:1.3rem}
 table{font-size:1.0625rem}td{padding:11px 4px}
-.row,.dishes a,ul[role=list]>li>a,.point,.tabs,.tools,.alert{border-color:var(--edge)}
+.row,ul[role=list]>li>a,.point,.tabs,.tools,.alert{border-color:var(--edge)}
 .row.next{border-color:var(--accent-ink)}
 .badge{border-color:var(--edge);color:var(--ink);font-size:.9375rem}
 .btn,.tocard{min-height:48px}
@@ -33,7 +33,7 @@ main:not(#card):not(#menu)>h2{font-size:1rem}
 .go{font-size:1.375rem}
 .scale button{width:48px;height:48px;font-size:1.375rem}
 .tabs button{min-height:48px;font-size:1rem}
-.t,.dishes .t{font-size:1.125rem}
+.t{font-size:1.125rem}
 .ib{font-size:1rem}
 .sw{min-height:48px}
 .chk input{width:28px;height:28px}`;
