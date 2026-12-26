@@ -1,0 +1,10 @@
+# プレビュー専用の Worker（サイドバー形式のサンプル・docs/menu-pages-v1.5-draft.md）。本番の recipe-cards には触らない。
+# 配る: npx wrangler@4 deploy -c wrangler.preview.toml ／ 消す: npx wrangler@4 delete -c wrangler.preview.toml
+name = "recipe-cards-preview"
+main = "src/preview-worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "node scripts/build.mjs --preview"

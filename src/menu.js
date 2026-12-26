@@ -10,8 +10,8 @@ import { esc, formatAmount, phrase, THEME_CSS } from "./render.js";
 export const MEALS = { breakfast: "朝食", lunch: "昼食", dinner: "夕食" };
 const PHASES = ["下準備", "調理", "仕上げ"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MIN_SERVINGS = 1;
-const MAX_SERVINGS = 8;
+export const MIN_SERVINGS = 1;
+export const MAX_SERVINGS = 8;
 const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
 // 料理の札の色（4 色まで。文字の札と組で使い、色だけで区別させない）
 const MAX_DISHES = 4;
@@ -177,7 +177,7 @@ const ICON = {
   check: '<path d="M5 12l5 5 9-10"/>',
   undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
 };
-const icon = (name) =>
+export const icon = (name) =>
   `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
 /** 献立の日付から見た期限の印（期限が無ければ null）。 */
@@ -196,11 +196,11 @@ export function menuTitle(m) {
 }
 
 /** 料理の区分（kicker の「・」より前。例「メイン」）。 */
-function course(r) {
+export function course(r) {
   return r.kicker.split(" ・ ")[0];
 }
 
-const MENU_CSS = `${THEME_CSS}
+export const MENU_CSS = `${THEME_CSS}
 :root{--d0:#7d3c8c;--d1:#1f5f8b;--d2:#6e5100;--d3:#2f6b3a;--soon:#a3361f;--done:#f2ede6;--next:#fff3e2;--bar-h:60px}
 @media (prefers-color-scheme: dark){:root{--d0:#d9a7e8;--d1:#8cc4ec;--d2:#e3c25a;--d3:#93d39f;--soon:#ffab91;--done:#191612;--next:#33291c}}
 html{scroll-padding-top:calc(var(--bar-h) + 8px);scroll-padding-bottom:96px}

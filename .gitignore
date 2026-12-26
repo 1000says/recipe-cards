@@ -8,3 +8,4 @@ tests/ui3/
 .env
 .env.*
 .DS_Store
+src/preview.generated.js

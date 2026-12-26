@@ -9,10 +9,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { menuTitle, renderMenu, validateMenu } from "../src/menu.js";
 import { renderCard, renderIndex, validateRecipe } from "../src/render.js";
+import { renderMenuSidebar } from "../src/sidebar.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPES_DIR = join(ROOT, "recipes");
 const MENUS_DIR = join(ROOT, "menus");
+// サイドバー形式のサンプルにする献立（docs/menu-pages-v1.5-draft.md・評価待ち）。本番の生成物には入れない
+export const SAMPLE_MENU = "2026-12-26-dinner";
+// 略称の付け方の案（主な食材・3 字以内）。サンプルだけに当て、menus/ の値は変えない
+const SAMPLE_LABELS = { "mushroom-garlic-pepper": "きのこ", "celery-paprika-kurozu": "セロリ", "nameko-enoki-soup": "なめこ" };
 
 /** レシピを読み込んで検証する。1 件でも不正ならエラーを投げる。 */
 export function loadRecipes(dir = RECIPES_DIR) {
@@ -131,6 +136,18 @@ export function build({ preview = false } = {}) {
     mkdirSync(dist, { recursive: true });
     for (const [slug, html] of Object.entries(pages)) writeFileSync(join(dist, `${slug}.html`), html);
     writeFileSync(join(dist, "index.html"), index);
+    // サンプルは本番と別の書き出しにする（src/pages.generated.js には入れない＝本番の Worker からは見えない）
+    const sample = menus.find((m) => m.slug === SAMPLE_MENU);
+    if (sample) {
+      const html = renderMenuSidebar({ ...sample, dishes: sample.dishes.map((d) => ({ ...d, label: SAMPLE_LABELS[d.recipe] ?? d.label })) }, bySlug);
+      mkdirSync(join(dist, "preview", "sidebar"), { recursive: true });
+      writeFileSync(join(dist, "preview", "sidebar", `${sample.slug}.html`), html);
+      writeFileSync(
+        join(ROOT, "src", "preview.generated.js"),
+        "// 自動生成（scripts/build.mjs --preview）。プレビュー専用の Worker（src/preview-worker.js）だけが読む。\n" +
+          `export const SAMPLES = ${JSON.stringify({ [sample.slug]: html })};\nexport const SAMPLE_HASHES = ${JSON.stringify(scriptHashes(html))};\n`,
+      );
+    }
   }
   return { count: recipes.length, menus: menus.length, slugs: Object.keys(pages) };
 }

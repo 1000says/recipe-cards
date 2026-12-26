@@ -4,7 +4,7 @@
 import { INDEX, PAGES, SCRIPT_HASHES } from "./pages.generated.js";
 
 // 外部リソースを一切読ませない（スタイルはインライン、スクリプトはハッシュで許可したものだけ）。
-const csp = (hashes) =>
+export const csp = (hashes) =>
   [
     "default-src 'none'",
     "style-src 'unsafe-inline'",

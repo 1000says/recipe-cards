@@ -9,6 +9,7 @@
     "preview": "node scripts/build.mjs --preview",
     "test": "node --test tests/unit.test.mjs",
     "test:browser": "node scripts/build.mjs --preview && node tests/browser.mjs",
+    "test:sidebar": "node scripts/build.mjs --preview && node tests/sidebar/check.mjs",
     "deploy": "npx wrangler@4 deploy"
   },
   "engines": {

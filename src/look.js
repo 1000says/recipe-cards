@@ -65,7 +65,7 @@ const JUMP_ICON = {
   steps: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',
   point: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
-const jIcon = (n) =>
+export const jIcon = (n) =>
   `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${JUMP_ICON[n]}</svg>`;
 
 /** 料理カードの節の id と表示名（切り替えの行き先。render.js の見出しの id と一致させる）。 */
