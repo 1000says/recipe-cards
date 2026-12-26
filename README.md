@@ -141,6 +141,10 @@ npx wrangler@4 rollback <控えた Version ID>
 | `src/menu.js` | 献立の検証と献立ページの HTML |
 | `scripts/menu-hash.mjs` | 献立の参照に書くハッシュを出す |
 | `docs/menu-pages.md` | 献立ページの設計 |
+| `docs/menu-pages-v1.5-draft.md` | サイドバー形式の改訂案（評価待ち。画面の記録は `docs/ui4-sidebar/`） |
+| `src/sidebar.js` | サイドバー形式の献立ページ（サンプル。本番の出力には入らない） |
+| `src/preview-worker.js`・`wrangler.preview.toml` | サンプルを見せるプレビュー専用の Worker |
+| `tests/sidebar/` | サンプルの実検査（`npm run test:sidebar`。macOS の WebKit で描く） |
 | `src/look.js` | 見やすさの層（文字・行間・当たり・縁）と、料理カードの節の切り替え・戻るバー |
 | `docs/ui3-proposal.md` | UI の候補と比較の記録（第3弾・採用済み） |
 | `scripts/ui-measure.mjs` | 描画した画面の文字・行間・コントラスト・当たり・固定帯を測る（Chrome が要る。測る URL を引数で渡す。`docs/ui3-proposal.md` 3.1 の例はプレビューの URL で、今は 404） |
