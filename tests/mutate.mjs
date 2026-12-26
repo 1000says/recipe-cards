@@ -61,6 +61,11 @@ const MUTANTS_ALL = [
   { name: "献立: 横向きのバーの段の余白を戻す", file: "src/menu.js", from: ".segs{padding-top:2px;padding-bottom:2px}", to: ".segs{padding-top:4px;padding-bottom:4px}", test: "unit" },
   { name: "献立: 横向きのバーの段の余白の上書きを外す", file: "src/menu.js", from: "@media (max-height:500px) and (min-width:480px){.segs{padding-top:2px;padding-bottom:2px}}", to: "", test: "unit" },
   { name: "ファイル名と slug の照合を外す", file: "scripts/build.mjs", from: "f !== `${r.slug}.json`", to: "false", test: "unit" },
+  { name: "サンプル: 本番の出力に混ぜる", file: "scripts/build.mjs", from: "const sample = menus.find", to: "writeFileSync(join(ROOT, \"src\", \"pages.generated.js\"), \"// preview/sidebar\\n\" + readFileSync(join(ROOT, \"src\", \"pages.generated.js\"), \"utf8\"));\n    const sample = menus.find", test: "unit" },
+  { name: "サンプル: noindex を外す", file: "src/preview-worker.js", from: 'headers.set("x-robots-tag", "noindex, nofollow");', to: "", test: "unit" },
+  { name: "サンプル: CSP を本番のハッシュのままにする", file: "src/preview-worker.js", from: "csp(SAMPLE_HASHES)", to: "csp([])", test: "unit" },
+  { name: "サンプル: 選択中を伝えない", file: "src/sidebar.js", from: ' aria-current="page"', to: "", test: "unit" },
+  { name: "サンプル: 料理の行の番号をずらす", file: "src/sidebar.js", from: "段取りの ${", to: "段取りの 1${", test: "unit" },
 ];
 const MUTANTS = ONLY ? MUTANTS_ALL.filter((m) => m.test === ONLY) : MUTANTS_ALL;
 // 0 件で「全変異を検出」と出さない（引数の誤り "--only unit" 等で恒真になるのを防ぐ・CE-04b ⑨）
@@ -73,7 +78,7 @@ let survived = 0;
 for (const m of MUTANTS) {
   const dir = mkdtempSync(join(tmpdir(), "rc-mut-"));
   try {
-    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json", "DESIGN.md"]) {
+    for (const p of ["src", "scripts", "tests", "recipes", "menus", "package.json", "DESIGN.md", "wrangler.toml", "wrangler.preview.toml"]) {
       cpSync(join(ROOT, p), join(dir, p), { recursive: true, filter: (s) => !s.includes("screens") });
     }
     const f = join(dir, m.file);

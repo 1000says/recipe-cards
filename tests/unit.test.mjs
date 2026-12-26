@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { build, loadRecipes } from "../scripts/build.mjs";
+import { build, loadRecipes, SAMPLE_MENU } from "../scripts/build.mjs";
 import { aggregate, expiryLabel, ingredientKey, menuTitle, textHash, validateMenu } from "../src/menu.js";
 import { esc, renderCard, validateRecipe } from "../src/render.js";
 
@@ -651,4 +651,87 @@ test("Worker: 撤去したプレビュー（/preview/ui3）は 404 で、本番�
   assert.equal(prod.headers.get("x-robots-tag"), null);
   const mod = await import("../src/pages.generated.js");
   assert.equal(mod.PREVIEWS, undefined, "生成物にプレビューが残っている");
+});
+
+// --- サイドバー形式のサンプル（docs/menu-pages-v1.5-draft.md・評価待ち）。本番の出力には入れない ---
+const sampleSet = async () => {
+  build({ preview: true });
+  return { ...(await import("../src/preview.generated.js")), preview: (await import("../src/preview-worker.js")).default };
+};
+const SAMPLE = ALL_MENUS.find((x) => x.slug === SAMPLE_MENU);
+
+test("サンプル: 本番の出力と本番の Worker には入らない", async () => {
+  await sampleSet();
+  const gen = readFileSync(new URL("../src/pages.generated.js", import.meta.url), "utf8");
+  assert.ok(!gen.includes("rc-sb-menu:") && !gen.includes("preview/sidebar"), "生成物にサンプルが混ざっている");
+  assert.ok(!/from ".*(sidebar|preview)/.test(readFileSync(new URL("../src/worker.js", import.meta.url), "utf8")));
+  for (const p of ["/preview/sidebar", `/preview/sidebar/${SAMPLE_MENU}`]) assert.equal((await worker.fetch(new Request(`https://x${p}`))).status, 404);
+  assert.match(readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8"), /^main = "src\/worker\.js"$/m);
+  assert.match(readFileSync(new URL("../wrangler.preview.toml", import.meta.url), "utf8"), /^name = "recipe-cards-preview"$/m);
+});
+
+test("サンプル: プレビューの Worker は献立だけ差し替え、すべて noindex・CSP はサンプルのハッシュ", async () => {
+  const { SAMPLES, SAMPLE_HASHES, preview } = await sampleSet();
+  const get = (p, o) => preview.fetch(new Request(`https://x${p}`, o));
+  for (const p of [`/${SAMPLE_MENU}`, `/preview/sidebar/${SAMPLE_MENU}`]) {
+    const r = await get(p);
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), SAMPLES[SAMPLE_MENU]);
+    assert.match(r.headers.get("x-robots-tag"), /noindex/);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    for (const h of SAMPLE_HASHES) assert.ok(r.headers.get("content-security-policy").includes(h));
+  }
+  assert.equal((await get("/preview/sidebar")).status, 302);
+  assert.equal(await (await get("/pork-roast")).text(), PAGES["pork-roast"]);
+  assert.match((await get("/pork-roast")).headers.get("x-robots-tag"), /noindex/);
+  assert.equal((await get("/nai")).status, 404);
+  assert.equal((await get(`/${SAMPLE_MENU}`, { method: "POST" })).status, (await worker.fetch(new Request(`https://x/${SAMPLE_MENU}`, { method: "POST" }))).status);
+});
+
+test("サンプル: 切り替えは全体＋全料理のリンクで、選択中は 1 つ・行き先が実在し・全名を持つ", async () => {
+  const html = (await sampleSet()).SAMPLES[SAMPLE_MENU];
+  const nav = html.match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
+  assert.match(nav, /aria-label="献立の表示"/);
+  const hrefs = [...nav.matchAll(/<a [^>]*href="([^"]+)"/g)].map((x) => x[1]);
+  assert.equal(hrefs.length, SAMPLE.dishes.length + 1);
+  assert.equal((nav.match(/aria-current="page"/g) ?? []).length, 1);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
+  assert.equal(new Set(ids).size, ids.length, "id の重複");
+  for (const h of [...html.matchAll(/href="#([^"]+)"/g)].map((x) => x[1])) assert.ok(ids.includes(h), `行き先が無い: #${h}`);
+  for (const d of SAMPLE.dishes) assert.ok(nav.includes(`data-t="${esc(recipesBySlug[d.recipe].title)}"`), d.recipe);
+});
+
+test("サンプル: 料理の表示の行は、段取りの行と 1 対 1 で同じ番号を持つ", async () => {
+  const html = (await sampleSet()).SAMPLES[SAMPLE_MENU];
+  const total = SAMPLE.dishes.reduce((n, d) => n + recipesBySlug[d.recipe].prep.length + recipesBySlug[d.recipe].steps.length, 0);
+  const count = {};
+  for (const [, i] of html.matchAll(/<li class="row"[^>]*data-i="([^"]+)"/g)) count[i] = (count[i] ?? 0) + 1;
+  assert.equal(Object.keys(count).length, total);
+  assert.ok(Object.values(count).every((n) => n === 2), JSON.stringify(count));
+  // 段取り n 番の行と、料理の表示の「段取りの n 番」が同じ手順を指す
+  for (const [, key, n] of html.matchAll(/<li class="row" data-i="([^"]+)" id="r(\d+)"/g)) {
+    const [slug, kind, k] = key.split(":");
+    const own = html.split(`id="d-${slug}-${kind}-${k}"`)[1].split("</li>")[0];
+    assert.ok(own.includes(`段取りの ${n} 番<`), `${key} → ${n}`);
+  }
+});
+
+test("サンプル: 色は変数だけ・略称は 3 字以内で区分と重ならない", async () => {
+  await sampleSet();
+  const { SB_CSS } = await import("../src/sidebar.js");
+  assert.doesNotMatch(SB_CSS, /#[0-9a-f]{3,8}\b|rgba?\(/i);
+  const nav = readFileSync(new URL(`../dist/preview/sidebar/${SAMPLE_MENU}.html`, import.meta.url), "utf8").match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
+  for (const n of ["ラム", "きのこ", "セロリ", "なめこ"]) assert.ok(nav.includes(`>${n}<`), n);
+});
+
+test("サイドバー形式: 登録済みのどの献立でも描け、切り替えは品数＋1・区分が空にならない", async () => {
+  const { renderMenuSidebar } = await import("../src/sidebar.js");
+  for (const m of ALL_MENUS) {
+    const html = renderMenuSidebar(m, recipesBySlug);
+    const nav = html.match(/<nav class="views"[\s\S]*?<\/nav>/)[0];
+    assert.equal((nav.match(/<a /g) ?? []).length, m.dishes.length + 1, m.slug);
+    const kinds = [...nav.matchAll(/<span class="vc">([^<]*)</g)].map((x) => x[1]);
+    assert.ok(kinds.every((k) => k && [...k].length <= 3), `${m.slug}: ${kinds}`);
+    for (const d of m.dishes) assert.ok(html.includes(`id="d-${d.recipe}"`), `${m.slug}/${d.recipe}`);
+  }
 });
